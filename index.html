@@ -4099,8 +4099,13 @@ var FIGHTERS=[
  'BIG TONE':['Heavyweight','255',"6'3\"",'79"'],'LARS EKMAN':['Heavyweight','240',"6'4\"",'80"']};
  FIGHTERS.forEach(function(f){var m=M[f.name];if(m){f.wclass=m[0];f.wt=m[1];f.ht=m[2];f.reach=m[3];}});})();
 
-var WCLASSES=['Flyweight','Bantamweight','Featherweight','Lightweight','Welterweight','Middleweight','Light Heavyweight','Heavyweight','Open Weight'];
-var CLASS_SCALE={Flyweight:{h:0.93,pow:0.8,spd:1.14,wt:125},Bantamweight:{h:0.95,pow:0.86,spd:1.1,wt:135},
+var WCLASSES=["Women's Strawweight","Women's Flyweight","Women's Bantamweight","Women's Featherweight",'Flyweight','Bantamweight','Featherweight','Lightweight','Welterweight','Middleweight','Light Heavyweight','Heavyweight','Open Weight'];
+var WOMEN_CLASSES=WCLASSES.slice(0,4),MEN_CLASSES=WCLASSES.slice(4,12);
+function sexOf(cfg){return cfg&&(cfg.female||cfg.sex==='female'||cfg.sex==='f')?'female':'male';}
+function isFemale(cfg){return sexOf(cfg)==='female';}
+var CLASS_SCALE={"Women's Strawweight":{h:0.9,pow:0.76,spd:1.17,wt:115},"Women's Flyweight":{h:0.92,pow:0.8,spd:1.14,wt:125},
+ "Women's Bantamweight":{h:0.94,pow:0.86,spd:1.1,wt:135},"Women's Featherweight":{h:0.96,pow:0.92,spd:1.06,wt:145},
+ Flyweight:{h:0.93,pow:0.8,spd:1.14,wt:125},Bantamweight:{h:0.95,pow:0.86,spd:1.1,wt:135},
  Featherweight:{h:0.97,pow:0.92,spd:1.06,wt:145},Lightweight:{h:0.99,pow:0.97,spd:1.03,wt:155},
  Welterweight:{h:1.0,pow:1.03,spd:1.0,wt:170},Middleweight:{h:1.02,pow:1.1,spd:0.97,wt:185},
  'Light Heavyweight':{h:1.04,pow:1.18,spd:0.93,wt:205},Heavyweight:{h:1.07,pow:1.32,spd:0.86,wt:245},
@@ -4147,6 +4152,38 @@ function classOf(cfg){return cfg.wclass||'Welterweight';}
  });
 })();
 
+
+/* women's roster: 16 fighters, 4 per division (straw -> feather).
+   Women fight ONLY women in every mode; sexOf()/pickOpponent() enforce it. */
+(function(){
+ var W=[
+  /* name,nick,home,record,age,ht,reach,class,style,style2,skin,skinIdx,hair,hairStyle,tattoo,build,h,shorts,trim,glb,signature,stats */
+  ['MAYA TORRES','LA TORMENTA','San Juan, PR','13-1',27,"5'4\"",'64"',"Women's Strawweight",'Muay Thai','Striker','#9a6538',4,'#14100c','ponytail','sleeve',0.88,0.92,'#7a1420','#ffd23e','tan','Plum Knee Barrage',[80,90,76,55,84,94]],
+  ['AKIRA SATO','THE BLADE','Kyoto, JPN','12-2',25,"5'3\"",'63"',"Women's Strawweight",'Striker','Balanced','#e8bfa0',7,'#0c0c10','bun','none',0.84,0.91,'#f0f0f0','#c81e1e','light','Counter Hook',[78,94,64,58,76,90]],
+  ['ZAINAB HASSAN','THE VIPER','Cairo, EGY','11-1',26,"5'5\"",'65"',"Women's Strawweight",'BJJ','Wrestler','#b98a5a',5,'#1a120c','braids','none',0.86,0.93,'#14532d','#f5c542','tan','Guard Triangle',[70,86,86,94,78,92]],
+  ['SOFIA REYES','LA REINA','Guadalajara, MEX','14-3',28,"5'4\"",'64"',"Women's Strawweight",'Balanced','Muay Thai','#a06a3c',4,'#2a1608','long','chest',0.9,0.92,'#123a7a','#ffffff','tan','Signature Combo',[79,88,78,72,85,91]],
+  ['JADA WILLIAMS','THE PROBLEM','Atlanta, GA','13-1',26,"5'5\"",'66"',"Women's Flyweight",'Striker','Balanced','#3d2417',1,'#0a0806','cornrows','sleeve',0.92,0.93,'#14141a','#39d98a','tan','Counter Hook',[84,92,66,54,80,89]],
+  ['ELENA VOLKOVA','THE SURGEON','Kazan, RUS','15-2',29,"5'6\"",'67"',"Women's Flyweight",'Wrestler','BJJ','#f0c8a8',8,'#c9a86a','ponytail','none',0.94,0.94,'#7a1420','#f0f0f0','light','Chain Shot to Suplex',[84,80,92,72,87,90]],
+  ['PRIYA NAIR','THE LOTUS','Mumbai, IND','12-3',27,"5'4\"",'64"',"Women's Flyweight",'Muay Thai','Striker','#8a5a34',3,'#0d0a08','braids','chest',0.87,0.92,'#8a6414','#14141a','tan','Plum Knee Barrage',[81,89,74,52,86,95]],
+  ['CHLOE DUBOIS','LA TEMPETE','Lyon, FRA','11-2',24,"5'6\"",'67"',"Women's Flyweight",'BJJ','Balanced','#eec39e',8,'#4a2c14','bun','none',0.89,0.94,'#2a1a4a','#c9a8ff','light','Guard Triangle',[72,88,85,93,77,90]],
+  ['KEISHA BROWN','THE BRAWLER','Brooklyn, NY','14-2',28,"5'7\"",'68"',"Women's Bantamweight",'Striker','Muay Thai','#2e1a10',1,'#0a0806','curly','sleeve',0.97,0.95,'#5a2c14','#f0e0c0','tan','Counter Hook',[88,86,64,50,84,86]],
+  ['INGRID LARSEN','THE VALKYRIE','Oslo, NOR','13-1',27,"5'8\"",'69"',"Women's Bantamweight",'Wrestler','Balanced','#f0c8a8',8,'#d9b878','braids','back',0.98,0.96,'#123a7a','#ffd23e','light','Chain Shot to Suplex',[87,78,91,66,88,88]],
+  ['LUISA FERNANDEZ','LA PANTERA','Madrid, ESP','15-3',29,"5'6\"",'67"',"Women's Bantamweight",'Muay Thai','Striker','#c99a68',6,'#1a0f08','ponytail','chest',0.93,0.94,'#c81e1e','#ffffff','tan','Plum Knee Barrage',[85,87,76,54,89,93]],
+  ['HANNAH KIM','THE TIGER','Busan, KOR','12-2',25,"5'6\"",'68"',"Women's Bantamweight",'Balanced','Wrestler','#dcae7e',6,'#0c0c10','short','none',0.92,0.94,'#f0f0f0','#14141a','light','Signature Combo',[82,90,80,74,83,92]],
+  ['AMARA OKAFOR','THE STORM','Lagos, NGA','14-1',27,"5'9\"",'71"',"Women's Featherweight",'Striker','Balanced','#2e1a10',1,'#080808','cornrows','sleeve',1.0,0.97,'#14532d','#ffd23e','tan','Counter Hook',[90,88,68,52,85,87]],
+  ['KATYA PETROVA','THE BEAR','Novosibirsk, RUS','16-2',30,"5'8\"",'70"',"Women's Featherweight",'Wrestler','BJJ','#e8bfa0',7,'#6a4a22','bun','none',1.02,0.96,'#202028','#c81e1e','light','Chain Shot to Suplex',[89,74,93,70,90,86]],
+  ['VALENTINA RUIZ','LA FURIA','Buenos Aires, ARG','13-3',28,"5'7\"",'69"',"Women's Featherweight",'BJJ','Muay Thai','#b98a5a',5,'#14100c','long','back',0.95,0.95,'#7a1420','#39d98a','tan','Guard Triangle',[76,84,87,95,80,91]],
+  ['GRACE O\'CONNOR','THE IRISH HAND GRENADE','Dublin, IRL','12-2',26,"5'8\"",'70"',"Women's Featherweight",'Muay Thai','Striker','#eec39e',8,'#7a3a14','ponytail','sleeve',0.96,0.96,'#14532d','#ffffff','light','Plum Knee Barrage',[86,85,75,56,87,92]]
+ ];
+ W.forEach(function(r){
+  FIGHTERS.push({name:r[0],nick:r[1],home:r[2],record:r[3],age:r[4],ht:r[5],reach:r[6],
+   wclass:r[7],wt:String(CLASS_SCALE[r[7]].wt),style:r[8],style2:r[9],sex:'female',female:true,
+   skin:r[10],skinIdx:r[11],hair:r[12],hairStyle:r[13],beard:false,goatee:false,tattoo:r[14],
+   build:r[15],h:r[16],shorts:r[17],trim:r[18],gloves:0x14141a,glb:r[19],
+   hairTint:r[12],signature:r[20],
+   stats:{STR:r[21][0],SPD:r[21][1],GRP:r[21][2],SUB:r[21][3],CHN:r[21][4],STM:r[21][5]}});
+ });
+})();
 
 /* fighter identity: reach, guard, range, signature, AI tendencies */
 (function(){
@@ -6396,13 +6433,23 @@ function buildFighter(cfg){
   for(var cu=0;cu<26;cu++){var ca=cu/26*Math.PI*2;
    hairG.add(ball(0.045,hairM,1,1,1,Math.cos(ca)*0.135,0.16+Math.sin(cu*2.7)*0.07,Math.sin(ca)*0.12-0.01));}
   hairG.add(ball(0.07,hairM,1,1.25,0.9,0.135,0.06,0.02));hairG.add(ball(0.07,hairM,1,1.25,0.9,-0.135,0.06,0.02));
- }else if(cfg.hairStyle==='long'){
-  hairG.add(ball(0.122,hairM,0.97,1.05,1.02,0,0.135,-0.025));
-  var back=box(0.19,0.42,0.07,hairM,0,-0.08,-0.13);hairG.add(back);
- } /* bald: nothing */
- if(cfg.beard){var beard=ball(0.095,hairM,0.98,0.95,0.95,0,-0.015,0.045);head.add(beard);
+  }else if(cfg.hairStyle==='long'){
+   hairG.add(ball(0.122,hairM,0.97,1.05,1.02,0,0.135,-0.025));
+   var back=box(0.19,0.42,0.07,hairM,0,-0.08,-0.13);hairG.add(back);
+  }else if(cfg.hairStyle==='ponytail'){
+   hairG.add(ball(0.122,hairM,0.96,1.02,1.0,0,0.145,-0.02));
+   var tail=cyl(0.032,0.02,0.42,hairM,0,-0.05,-0.16,8);tail.rotation.x=0.28;hairG.add(tail);
+  }else if(cfg.hairStyle==='bun'){
+   hairG.add(ball(0.122,hairM,0.96,1.02,1.0,0,0.145,-0.02));
+   hairG.add(ball(0.062,hairM,1,1,1,0,0.26,-0.07));
+  }else if(cfg.hairStyle==='cornrows'){
+   hairG.add(ball(0.121,hairM,0.95,0.98,1.0,0,0.145,-0.02));
+   for(var cr=0;cr<5;cr++){var cx=(cr-2)*0.045;
+    var row=cyl(0.014,0.011,0.3,hairM,cx,0.02,-0.13,6);row.rotation.x=0.16;hairG.add(row);}
+  } /* bald: nothing */
+ if(cfg.beard&&!isFemale(cfg)){var beard=ball(0.095,hairM,0.98,0.95,0.95,0,-0.015,0.045);head.add(beard);
   head.add(box(0.07,0.025,0.03,hairM,0,0.045,0.1));}
- if(cfg.goatee){head.add(box(0.075,0.02,0.025,hairM,0,0.038,0.105)); /* mustache */
+ if(cfg.goatee&&!isFemale(cfg)){head.add(box(0.075,0.02,0.025,hairM,0,0.038,0.105)); /* mustache */
   head.add(ball(0.045,hairM,0.85,1.0,0.7,0,-0.045,0.075));} /* chin goatee */
  /* arms */
  function arm(side){ /* side +1 = left(+x) */
@@ -6465,7 +6512,12 @@ function buildFighter(cfg){
  st.position.y=-0.02;st.scale.z=0.74;st.castShadow=true;singletTorso.add(st);
  var strapL=box(0.07,0.2,0.03,shortsM,0.11*B,0.24,0.1);singletTorso.add(strapL);
  var strapR=box(0.07,0.2,0.03,shortsM,-0.11*B,0.24,0.1);singletTorso.add(strapR);
- var rashTorso=new THREE.Group();rashTorso.visible=false;chest.add(rashTorso);
+  var sportsBra=new THREE.Group();sportsBra.visible=false;chest.add(sportsBra);
+  var braMesh=new THREE.Mesh(new THREE.CylinderGeometry(0.2*B,0.175*B,0.2,16),shortsM);
+  braMesh.position.y=0.13;braMesh.scale.z=0.74;braMesh.castShadow=true;sportsBra.add(braMesh);
+  var braTrimP=new THREE.Mesh(new THREE.CylinderGeometry(0.182*B,0.18*B,0.035,16,1,true),trimM);
+  braTrimP.position.y=0.04;braTrimP.scale.z=0.74;sportsBra.add(braTrimP);
+  var rashTorso=new THREE.Group();rashTorso.visible=false;chest.add(rashTorso);
  var rt=new THREE.Mesh(new THREE.CylinderGeometry(0.2*B,0.165*B,0.44,16),shortsM);
  rt.position.y=-0.01;rt.scale.z=0.74;rt.castShadow=true;rashTorso.add(rt);
  var rig={root:root,joints:{hips:hips,spine:spine,chest:chest,head:head,
@@ -6474,10 +6526,11 @@ function buildFighter(cfg){
    hipL:legL.hip,kneeL:legL.knee,ankleL:legL.ankle,
    hipR:legR.hip,kneeR:legR.knee,ankleR:legR.ankle},
   armL:armL,armR:armR,legL:legL,legR:legR,pelvis:pelvis,
-  singletTorso:singletTorso,rashTorso:rashTorso,dmgMats:dmgMats,cfg:cfg};
+   singletTorso:singletTorso,rashTorso:rashTorso,sportsBra:sportsBra,dmgMats:dmgMats,cfg:cfg};
  rig.setOutfit=function(modeId,cfg){
   var wrestle=(modeId==='folk'||modeId==='free'),bjj=(modeId==='bjj'),mt=(modeId==='mt');
-  singletTorso.visible=wrestle;rashTorso.visible=bjj;
+   singletTorso.visible=wrestle;rashTorso.visible=bjj;
+   sportsBra.visible=isFemale(cfg)&&!wrestle&&!bjj;
   var tapeCol=tapeColor(cfg&&cfg._corner);
   [armL,armR].forEach(function(a){if(a.wrapMat)a.wrapMat.color.setHex(tapeCol);
     a.glove.visible=!wrestle&&!bjj&&!G.noGloves;a.hand.visible=wrestle||bjj||G.noGloves;
@@ -7690,9 +7743,9 @@ function resetFight(){
  G.nearFall={att:null,t:0,awarded:0};G.lastScorer=-1;G.envFx=[];
  if(G.creative&&CREATIVE[G.creative]&&CREATIVE[G.creative].multi){
   var c=CREATIVE[G.creative];
-  var picks=[G.fighter];
+  var picks=[G.fighter],pSex=sexOf(list[G.fighter]);
   while(picks.length<4){var r=Math.floor(Math.random()*list.length);
-   if(picks.indexOf(r)<0)picks.push(r);}
+   if(picks.indexOf(r)<0&&sexOf(list[r])===pSex)picks.push(r);}
   var spots=[[-1.8,-0.9],[1.8,-0.9],[-1.8,1.1],[1.8,1.1]];
   F=picks.map(function(pi,i){
    var team=c.teams[i];
@@ -10381,6 +10434,7 @@ function rocketBaseFor(cfg){
 }
 function baseFor(cfg){
  if((G.mode==='bk'||G.creative==='nogolve')&&G.screen!=='creator')return rocketBaseFor(cfg);
+ if(isFemale(cfg))return (cfg.glb==='light'||cfg.glb==='tan')?cfg.glb:(cfg.build>=0.95?'light':'tan');
  if(cfg.hairStyle==='curly'||cfg.hairStyle==='afro')return 'justin';
  if(cfg.hairStyle==='long')return 'light';
  if(cfg.hairStyle==='braids')return 'deep';
@@ -10657,11 +10711,42 @@ function makeGlbInstance(base){
     for(var mi=0;mi<9;mi++){var mz=-0.09+mi*0.022;var mh=0.055+Math.sin(mi/8*Math.PI)*0.05;
      mohawk.add(box(0.018,mh,0.03,beardM,0,0.20+mh/2-0.02,mz));}
     mohawk.visible=false;if(bones.head)bones.head.add(mohawk);
+    /* women's sports bra (exhibition/showdown striking kit) */
+    var braM=shortsMaterial(null,0x14141a),braTrimM=mat(0xf5c542,0.45);
+    var sportsBra=new THREE.Group();
+    var braBand=new THREE.Mesh(new THREE.CylinderGeometry(0.186,0.172,0.15,18),braM);
+    braBand.scale.z=0.74;braBand.position.y=0.285;braBand.castShadow=true;sportsBra.add(braBand);
+    var braTrim=new THREE.Mesh(new THREE.CylinderGeometry(0.176,0.174,0.032,18,1,true),braTrimM);
+    braTrim.scale.z=0.74;braTrim.position.y=0.21;sportsBra.add(braTrim);
+    sportsBra.position.y=0.02;sportsBra.visible=false;
+    if(bones.spine_02)bones.spine_02.add(sportsBra);
+    /* women's hair variants over the female-ish MPFB base */
+    var femaleHair=new THREE.Group();femaleHair.visible=false;
+    var fhVariants={};
+    ['ponytail','bun','cornrows','braids','long','curly','short','buzz'].forEach(function(style){
+     var g=new THREE.Group();
+     var cap=ball(0.106,beardM,0.96,style==='buzz'?0.82:0.9,1.0,0,0.128,-0.02);g.add(cap);
+     if(style==='ponytail'){var tail=cyl(0.032,0.02,0.42,beardM,0,-0.05,-0.16,8);
+      tail.rotation.x=0.28;g.add(tail);g.add(ball(0.045,beardM,1,1,1,0,0.17,-0.11));}
+     else if(style==='bun'){g.add(ball(0.062,beardM,1,1,1,0,0.24,-0.07));}
+     else if(style==='cornrows'||style==='braids'){
+      for(var bi=0;bi<5;bi++){var bx=(bi-2)*0.045;
+       var br=cyl(0.015,0.011,style==='braids'?0.4:0.3,beardM,bx,0.0,-0.13,6);
+       br.rotation.x=0.16;g.add(br);}}
+     else if(style==='long'){var back=box(0.19,0.46,0.07,beardM,0,-0.08,-0.13);g.add(back);}
+     else if(style==='curly'){
+      for(var ci=0;ci<18;ci++){var ca=ci/18*Math.PI*2;
+       g.add(ball(0.042,beardM,1,1,1,Math.cos(ca)*0.115,0.16+Math.sin(ci*2.7)*0.055,Math.sin(ca)*0.105-0.01));}
+      g.add(ball(0.06,beardM,1,1.25,0.9,0.12,0.05,0.01));
+      g.add(ball(0.06,beardM,1,1.25,0.9,-0.12,0.05,0.01));}
+     g.visible=false;femaleHair.add(g);fhVariants[style]=g;});
+    if(bones.head)bones.head.add(femaleHair);
     var inst={root:root,bones:bones,mats:mats,rest:rest,restLocal:restLocal,base:base,isRocket:isRocketBase(base),hairMesh:hairMesh,mohawk:mohawk,
      gloveL:gloveL,gloveR:gloveR,torsoGarment:torsoHolder,sleeveL:sleeveL,sleeveR:sleeveR,
-     garmentM:garmentM,beard:beard,beardM:beardM,curlyG:curlyG,goateeG:goateeG,dmgMats:dmgMats,inUse:false};
+     garmentM:garmentM,beard:beard,beardM:beardM,curlyG:curlyG,goateeG:goateeG,dmgMats:dmgMats,
+     sportsBra:sportsBra,braM:braM,braTrimM:braTrimM,femaleHair:femaleHair,fhVariants:fhVariants,inUse:false};
     if(inst.isRocket){
-     [gloveL,gloveR,torsoHolder,sleeveL,sleeveR,beard,curlyG,goateeG,mohawk].forEach(function(o){o.visible=false;});
+     [gloveL,gloveR,torsoHolder,sleeveL,sleeveR,beard,curlyG,goateeG,mohawk,sportsBra,femaleHair].forEach(function(o){o.visible=false;});
      root.traverse(function(o){if(o.isMesh&&!o.isSkinnedMesh)o.visible=false;});
      Object.keys(mats).forEach(function(k){var m=mats[k];
       if(m.roughness!==undefined)m.roughness=Math.max(m.roughness,0.72);
@@ -10670,6 +10755,7 @@ function makeGlbInstance(base){
     inst.setOutfit=function(modeId,cfg){
      if(inst.isRocket){gloveL.visible=gloveR.visible=false; /* bare fists, street clothes stay */
       torsoHolder.visible=sleeveL.visible=sleeveR.visible=false;
+      sportsBra.visible=femaleHair.visible=false;
       beard.visible=curlyG.visible=goateeG.visible=mohawk.visible=false;return;}
      var wrestle=(modeId==='folk'||modeId==='free'),bjj=(modeId==='bjj'),mt=(modeId==='mt');
      gloveL.visible=gloveR.visible=!wrestle&&!bjj&&!G.noGloves;
@@ -10686,8 +10772,14 @@ function makeGlbInstance(base){
      curlyG.visible=false; /* real afro/curly hair mesh on justin base */
      goateeG.visible=false; /* goatee painted in skin texture */
      beardM.color.set(cfg.hair);
-     if(hairMesh)hairMesh.visible=!(cfg.hairStyle==='bald'||cfg.hairStyle==='mohawk');
-     mohawk.visible=(cfg.hairStyle==='mohawk');
+     var fem=isFemale(cfg);
+     sportsBra.visible=fem&&!wrestle&&!bjj;
+     braM.color.set(cfg.shorts);braTrimM.color.set(cfg.trim);
+     femaleHair.visible=fem;
+     Object.keys(fhVariants).forEach(function(k){
+      fhVariants[k].visible=fem&&k===(fhVariants[cfg.hairStyle]?cfg.hairStyle:'ponytail');});
+     if(hairMesh)hairMesh.visible=!fem&&!(cfg.hairStyle==='bald'||cfg.hairStyle==='mohawk');
+     mohawk.visible=!fem&&(cfg.hairStyle==='mohawk');
     };
     resolve(inst);
    },function(err){console.warn('GLB parse fail',base,err);resolve(null);});
@@ -10716,6 +10808,9 @@ function initGLB(){
    var src=glbPool[base][0];
    if(src){var cl=cloneGlbInstance(src);if(cl)glbPool[base].push(cl);}
   });
+  /* women-only BK creative (2v2/1v2/LMS) needs 4 Female_Adult_07 bodies */
+  for(var fx=0;fx<2;fx++){var fsrc=glbPool.rocketF7[0];
+   if(fsrc){var fcl=cloneGlbInstance(fsrc);if(fcl)glbPool.rocketF7.push(fcl);}}
   initRocketPeople();
   return glbReady;
  });
@@ -10725,11 +10820,13 @@ function acquireRig(cfg){
   var base=baseFor(cfg),inst=null;
   var order;
   if(isRocketBase(base)){
-   /* same-hash pairing: prefer a rocket base nobody is wearing yet */
-   var inUse=function(b){return glbPool[b].some(function(x){return x.inUse;});};
-   order=ROCKET_BASES.slice().sort(function(a,b){
-    return (inUse(a)?1:0)-(inUse(b)?1:0)||(a===base?-1:b===base?1:0);
-   }).concat(['deep','tan','light','justin']);
+   /* sex-locked street-clothes bases: women ALWAYS Female_Adult_07,
+      men never wear it. Same-hash variety only within the men's bases. */
+   if(isFemale(cfg))order=['rocketF7','tan','light'];
+   else{var inUse=function(b){return glbPool[b].some(function(x){return x.inUse;});};
+    order=['rocket1','rocket4','rocket12'].sort(function(a,b){
+     return (inUse(a)?1:0)-(inUse(b)?1:0)||(a===base?-1:b===base?1:0);
+    }).concat(['deep','tan','light','justin']);}
   }else order=[base,'deep','tan','light','justin'];
   for(var i=0;i<order.length&&!inst;i++){
    var pool=glbPool[order[i]];
@@ -10738,12 +10835,15 @@ function acquireRig(cfg){
   if(inst){
    inst.inUse=true;inst.cfg=cfg;
    var targetH=1.8*(cfg.h||1),s=targetH/GLB_HEIGHT[inst.base];
-   inst.root.scale.set(s*(0.92+(cfg.build-0.88)*0.55),s,s*(0.92+(cfg.build-0.88)*0.55));
+   var widthMul=(0.92+(cfg.build-0.88)*0.55)*(isFemale(cfg)?0.9:1);
+   inst.root.scale.set(s*widthMul,s,s*widthMul);
    inst.root.visible=true;
    if(!inst.root.parent)scene.add(inst.root);
    /* materials: skin+tattoo, shorts, trim, hair tint */
     if(inst.mats.Skin){inst.mats.Skin.map=null;inst.mats.Skin.color.set(cfg.skin);inst.mats.Skin.needsUpdate=true;}
-    skinTexture(skinIdxFor(cfg),cfg.tattoo,cfg.goatee?'goatee':cfg.beard?'beard':null).then(function(tex){
+    var skinToken=(inst._skinToken=(inst._skinToken||0)+1);
+    skinTexture(skinIdxFor(cfg),cfg.tattoo,isFemale(cfg)?null:cfg.goatee?'goatee':cfg.beard?'beard':null).then(function(tex){
+     if(inst._skinToken!==skinToken)return; /* stale load from prior wearer */
      if(inst.mats.Skin){inst.mats.Skin.map=tex;inst.mats.Skin.color.set(0xa79a8c);inst.mats.Skin.needsUpdate=true;}
     });
         if(inst.mats.Skin){addSkinSSS(inst.mats.Skin,skinIdxFor(cfg));
@@ -10883,7 +10983,9 @@ function cloneGlbInstance(src){
   gloveL:src.gloveL,gloveR:src.gloveR,torsoGarment:src.torsoGarment,
   sleeveL:src.sleeveL,sleeveR:src.sleeveR,garmentM:src.garmentM,
   beard:src.beard,beardM:src.beardM,curlyG:src.curlyG,goateeG:src.goateeG,
-  dmgMats:src.dmgMats,inUse:false,isClone:true};
+   sportsBra:src.sportsBra,braM:src.braM,braTrimM:src.braTrimM,
+   femaleHair:src.femaleHair,fhVariants:src.fhVariants,
+   dmgMats:src.dmgMats,inUse:false,isClone:true};
  inst.setOutfit=function(){};
  return inst;
 }
@@ -11082,8 +11184,9 @@ function nextChallenger(){
  if(G.over)return;
  var list=roster(),pl=F[0];
  releaseRig(F[1].rig);
- var ni=Math.floor(Math.random()*list.length);
- if(ni===G.fighter)ni=(ni+1)%list.length;
+ var cPool=list.map(function(f,i){return i;}).filter(function(i){
+  return i!==G.fighter&&sexOf(list[i])===sexOf(pl.cfg);});
+ var ni=cPool.length?cPool[Math.floor(Math.random()*cPool.length)]:G.fighter;
  F[1]=makeFighterState(list[ni],1,2.6,0,1);
  F[0].target=1;F[1].target=0;
  /* damage carries; gauntlet small heal, pit king none */
@@ -11138,9 +11241,10 @@ function recordResult(winner,how){
  if(G.tourney&&winner&&winner.idx===0){G.tourney.round++;saveJSON('cl_tourney',G.tourney);}
 }
 function careerOpponent(){
- var list=roster(),pool=list.map(function(f,i){return i;})
-  .filter(function(i){return i!==G.fighter&&classOf(list[i])===classOf(list[G.fighter]);});
- if(!pool.length)pool=list.map(function(f,i){return i;}).filter(function(i){return i!==G.fighter;});
+ var list=roster(),me=list[G.fighter],pool=list.map(function(f,i){return i;})
+  .filter(function(i){return i!==G.fighter&&sexOf(list[i])===sexOf(me)&&classOf(list[i])===classOf(me);});
+ if(!pool.length)pool=list.map(function(f,i){return i;})
+  .filter(function(i){return i!==G.fighter&&sexOf(list[i])===sexOf(me);});
  var step=(G.career?G.career.step:0);
  return pool[Math.min(step,pool.length-1)];
 }
@@ -11155,9 +11259,22 @@ function selectableFighters(){
  return out.length?out:list.map(function(_,i){return i;});
 }
 function pickOpponent(){
- var list=roster(),pool=selectableFighters().filter(function(i){return i!==G.fighter;});
- if(!pool.length)pool=list.map(function(_,i){return i;}).filter(function(i){return i!==G.fighter;});
- G.opp=pool[Math.floor(Math.random()*pool.length)];
+ /* HARD RULE: women only fight women, men only fight men — every mode,
+    exhibition, open weight, creative, career, tournament, daily, CAF. */
+ var list=roster(),me=list[G.fighter],mySex=sexOf(me);
+ var pool=selectableFighters().filter(function(i){
+  return i!==G.fighter&&sexOf(list[i])===mySex;});
+ if(!pool.length)pool=list.map(function(_,i){return i;}).filter(function(i){
+  return i!==G.fighter&&sexOf(list[i])===mySex&&classOf(list[i])===classOf(me);});
+ if(!pool.length)pool=list.map(function(_,i){return i;}).filter(function(i){
+  return i!==G.fighter&&sexOf(list[i])===mySex;});
+ G.opp=pool.length?pool[Math.floor(Math.random()*pool.length)]:G.fighter;
+}
+function ensureOpponent(){
+ var list=roster(),me=list[G.fighter],op=list[G.opp];
+ if(!op||G.opp===G.fighter||sexOf(op)!==sexOf(me)||
+    (!G.creative&&G.wclass!=='Open Weight'&&selectableFighters().indexOf(G.opp)<0))
+  pickOpponent();
 }
 /* roster card portrait: stylized bust from the fighter's own colors/identity
    (skin, hair style/color, beard, tattoo, build, shorts/trim, gloves, style icon) */
@@ -11178,11 +11295,16 @@ function fighterPortrait(f){
  if(hs==='curly')backHair='<circle cx="80" cy="25" r="29" fill="'+hair+'"/><circle cx="58" cy="38" r="10" fill="'+hair+'"/><circle cx="102" cy="38" r="10" fill="'+hair+'"/>';
  else if(hs==='afro')backHair='<circle cx="80" cy="29" r="22" fill="'+hair+'"/>';
  else if(hs==='long')backHair='<rect x="59" y="12" width="42" height="56" rx="17" fill="'+hair+'"/>';
- else if(hs==='braids')backHair='<path d="M63 24 L59 64 M97 24 L101 64" stroke="'+hair+'" stroke-width="6" stroke-linecap="round"/>'+
+ else if(hs==='braids'||hs==='cornrows')backHair='<path d="M63 24 L59 64 M97 24 L101 64" stroke="'+hair+'" stroke-width="6" stroke-linecap="round"/>'+
   '<circle cx="59" cy="66" r="3.2" fill="'+trim+'"/><circle cx="101" cy="66" r="3.2" fill="'+trim+'"/>';
+ else if(hs==='ponytail')backHair='<path d="M92 16 Q108 30 104 66" stroke="'+hair+'" stroke-width="9" stroke-linecap="round" fill="none"/>';
+ else if(hs==='bun')backHair='<circle cx="80" cy="8" r="9" fill="'+hair+'"/>';
  var torso='<path d="M'+(80-sw)+' 92 L'+(82-sw)+' 63 Q'+(83-sw)+' 48 66 43 L71 37 L89 37 L94 43 Q'+(77+sw)+' 48 '+(78+sw)+' 63 L'+(80+sw)+' 92 Z" fill="'+skin+'"/>';
  var chest='<path d="M58 58 Q69 66 79 59 M82 59 Q91 66 102 58" stroke="'+skinD+'" stroke-width="2.4" fill="none" opacity="0.65"/>'+
   '<path d="M80 60 L80 79 M69 69 L91 69 M70 75 L90 75" stroke="'+skinD+'" stroke-width="1.8" opacity="0.5"/>';
+ if(isFemale(f))chest='<path d="M'+(82-sw)+' 52 L'+(78+sw)+' 52 L'+(76+sw)+' 68 Q80 74 '+(84-sw)+' 68 Z" fill="'+shorts+'"/>' +
+  '<rect x="'+(84-sw)+'" y="65" width="'+(2*sw-8)+'" height="4" fill="'+trim+'"/>' +
+  '<path d="M80 70 L80 79 M69 74 L91 74" stroke="'+skinD+'" stroke-width="1.6" opacity="0.45"/>';
  var tat='';
  if(f.tattoo==='sleeve')tat='<path d="M'+(86-sw)+' 52 L'+(84-sw)+' 74" stroke="'+ink+'" stroke-width="13" stroke-linecap="round"/>'+
   '<path d="M'+(80-sw)+' 56 L'+(92-sw)+' 62 M'+(80-sw)+' 66 L'+(92-sw)+' 71" stroke="'+skinL+'" stroke-width="1.6" opacity="0.55"/>';
@@ -11196,13 +11318,13 @@ function fighterPortrait(f){
   '<circle cx="64.5" cy="29" r="4" fill="'+skinD+'"/><circle cx="95.5" cy="29" r="4" fill="'+skinD+'"/>'+
   '<ellipse cx="80" cy="28" rx="15.5" ry="17.5" fill="'+skin+'"/>'+
   '<ellipse cx="72" cy="24" rx="6" ry="9" fill="'+skinL+'" opacity="0.35"/>';
- var beard=f.goatee?'<path d="M71 37.5 Q80 34.5 89 37.5 L88 40 Q80 38 72 40 Z" fill="'+hair+'"/><path d="M73 42 Q80 49 87 42 Q86 47 80 47.5 Q74 47 73 42 Z" fill="'+hair+'"/>':f.beard?'<path d="M65.5 29 Q65 45 80 47 Q95 45 94.5 29 Q94 40 87 41.5 L73 41.5 Q66 40 65.5 29 Z" fill="'+hair+'"/>':'';
+ var beard=isFemale(f)?'':f.goatee?'<path d="M71 37.5 Q80 34.5 89 37.5 L88 40 Q80 38 72 40 Z" fill="'+hair+'"/><path d="M73 42 Q80 49 87 42 Q86 47 80 47.5 Q74 47 73 42 Z" fill="'+hair+'"/>':f.beard?'<path d="M65.5 29 Q65 45 80 47 Q95 45 94.5 29 Q94 40 87 41.5 L73 41.5 Q66 40 65.5 29 Z" fill="'+hair+'"/>':'';
  var face='<path d="M70.5 25 L77 24 M83 24 L89.5 25" stroke="'+hair+'" stroke-width="2.3" stroke-linecap="round"/>'+
   '<path d="M71.5 28.6 L76.5 28.6 M83.5 28.6 L88.5 28.6" stroke="#1a120c" stroke-width="2" stroke-linecap="round"/>'+
   '<path d="M80 29 L78.4 34.4 L81 34.8" stroke="'+skinD+'" stroke-width="1.7" fill="none"/>'+
   '<path d="M76.2 '+(f.beard?40:38.6)+' L83.8 '+(f.beard?40:38.6)+'" stroke="'+(f.beard?skinL:'rgba(80,35,28,0.9)')+'" stroke-width="2" stroke-linecap="round"/>';
  var hairTop='';
- if(hs==='short'||hs==='braids'||hs==='long')hairTop='<path d="M64 28 Q62.5 9 80 9 Q97.5 9 96 28 Q95.5 16.5 87 14.5 Q80 18.5 73 14.5 Q64.5 16.5 64 28 Z" fill="'+hair+'"/>';
+ if(hs==='short'||hs==='braids'||hs==='long'||hs==='ponytail'||hs==='bun'||hs==='cornrows')hairTop='<path d="M64 28 Q62.5 9 80 9 Q97.5 9 96 28 Q95.5 16.5 87 14.5 Q80 18.5 73 14.5 Q64.5 16.5 64 28 Z" fill="'+hair+'"/>';
  else if(hs==='buzz')hairTop='<path d="M64.5 26 Q64 10.5 80 10.5 Q96 10.5 95.5 26 Q94 15 80 14 Q66 15 64.5 26 Z" fill="'+hair+'" opacity="0.92"/>';
  else if(hs==='mohawk')hairTop='<path d="M64.5 26 Q64 11 80 11 Q96 11 95.5 26 Q94 15.5 80 14.5 Q66 15.5 64.5 26 Z" fill="'+hair+'" opacity="0.55"/>'+
   '<path d="M75.5 17 L77.5 1.5 L83.5 1.5 L85 17 Q80 12.5 75.5 17 Z" fill="'+hair+'"/>';
@@ -11234,7 +11356,7 @@ function menuHTML(html){$('menuRoot').innerHTML=html;
  document.querySelectorAll('#menuRoot [data-i]').forEach(function(el){
   el.addEventListener('click',function(){audioInit();G.sel=parseInt(el.dataset.i,10);menuConfirm();});
   el.addEventListener('mouseenter',function(){G.sel=parseInt(el.dataset.i,10);paintSel();
-   if(G.screen==='fighter'&&G.fighter!==G.menuItems[G.sel]){G.fighter=G.menuItems[G.sel];if(G.opp===G.fighter)pickOpponent();buildPreview();}
+   if(G.screen==='fighter'&&G.fighter!==G.menuItems[G.sel]){G.fighter=G.menuItems[G.sel];ensureOpponent();buildPreview();}
    if(G.screen==='venue'&&G.venue!==G.menuItems[G.sel]){G.venue=G.menuItems[G.sel];buildArena(G.venue);buildPreview();}});
  });
  paintSel();
@@ -11259,7 +11381,7 @@ function plateHTML(f,side){
  return '<div class="plateRate">'+ratingOf(f)+'</div><div class="plateMain">'+
   '<div class="plateNick">"'+f.nick+'" • '+(isRed?'<span style="color:#ff8a7a">RED CORNER</span>':'<span style="color:#9ad1ff">BLUE CORNER</span>')+'</div>'+
   '<div class="plateName">'+f.name+'</div>'+
-  '<div class="plateMeta">'+f.record+' • '+f.home+' • '+f.style+' / '+style2Of(f)+'</div></div>';
+  '<div class="plateMeta">'+f.record+' • '+f.home+' • '+classOf(f)+' • '+f.style+' / '+style2Of(f)+'</div></div>';
 }
 function updateSelectPanel(){
  var pl=$('plateL'),pr=$('plateR');
@@ -11327,7 +11449,7 @@ function showScreen(screen){
   var items=[['FIGHT','EXHIBITION + BARE KNUCKLE + SHOWDOWN tabs • 6 modes • 4 rulesets'],
    ['CREATIVE','2v2 • 1v2 • Last Man Standing • Gauntlet • Pit King • Backyard'],
    ['CAREER','Title climb — ladder through your weight class'],
-   ['TOURNAMENT','8-man bracket — win 3 to take it'],
+   ['TOURNAMENT','8-fighter bracket — win 3 to take it'],
    ['DAILY CHALLENGE','Seeded fight of the day'],
    ['RECORDS','Wins, finishes, rivalries, unlocks'],
    ['CREATE FIGHTER','Build your fighter — saved to the roster'],
@@ -11386,17 +11508,17 @@ function showScreen(screen){
  else if(screen==='weight'){
   G.sel=Math.max(0,WCLASSES.indexOf(G.wclass));G.menuItems=WCLASSES.slice();
   menuHTML('<div class="overlay noScroll listScr">'+homeBgHTML()+clBars('WEIGHT CLASS')+'<div class="scrTitle">WEIGHT CLASS</div>'+
-   '<div class="subtitle">'+MODES[G.mode].name+(G.mode==='mma'?' • '+rulesetOf().name:'')+' • SIZE, POWER & SPEED SCALE BY CLASS</div>'+
+   '<div class="subtitle">'+MODES[G.mode].name+(G.mode==='mma'?' • '+rulesetOf().name:'')+' • WOMEN FIGHT WOMEN • MEN FIGHT MEN</div>'+
    '<div class="menuList twoCol">'+WCLASSES.map(function(w,i){
     var n=roster().filter(function(f){return classOf(f)===w;}).length;
     return '<button class="menuItem" data-i="'+i+'">'+w.toUpperCase()+
-     '<small>'+(w==='Open Weight'?'Any vs any — mismatch consequences':CLASS_SCALE[w].wt+' lbs • '+n+' fighters')+'</small></button>';}).join('')+
+     '<small>'+(w==='Open Weight'?'Any weight — same division only':CLASS_SCALE[w].wt+' lbs • '+n+' fighters')+'</small></button>';}).join('')+
    '</div>'+hint(PADHINT)+'</div>');
  }
  else if(screen==='fighter'){
   var pool=selectableFighters(),list=roster();
   if(pool.indexOf(G.fighter)<0)G.fighter=pool[0];
-  if(G.opp===G.fighter||pool.indexOf(G.opp)<0)pickOpponent();
+  ensureOpponent();
   G.sel=pool.indexOf(G.fighter);G.menuItems=pool;
   buildPreview();
   menuHTML('<div class="selBackdrop">'+homeBgHTML()+'</div>'+
@@ -11526,7 +11648,8 @@ function showTape(){
   return '<div class="taleRow"><span class="taleVal taleL">'+va+'</span>'+
    '<span class="taleLabel">'+label+'</span><span class="taleVal taleR">'+vb+'</span></div>';
  }
- var tale=taleRow('RECORD',a.record,b.record)+
+ var tale=taleRow('DIVISION',classOf(a),classOf(b))+
+   taleRow('RECORD',a.record,b.record)+
   taleRow('AGE',a.age||26,b.age||26)+
   taleRow('HEIGHT',a.ht,b.ht)+
   taleRow('WEIGHT',a.wt+' lbs',b.wt+' lbs')+
@@ -11603,7 +11726,9 @@ function startFight(){
    var cf=F[man.userData.team];
    if(cf)man.userData.shirtM.color.setHex(cf.corner==='red'?0x6e1414:0x142c5c);});
   if(cast.belt&&cast.belt.userData.plateM){
-   var beltCols={Heavyweight:0xf5c542,Lightweight:0xd8d8e0,Featherweight:0x3ec97a,
+   var beltCols={"Women's Strawweight":0xe0218a,"Women's Flyweight":0x39d98a,
+    "Women's Bantamweight":0x4a9aff,"Women's Featherweight":0x9a5aff,
+    Heavyweight:0xf5c542,Lightweight:0xd8d8e0,Featherweight:0x3ec97a,
     Welterweight:0x4a9aff,Middleweight:0xc81e1e,LightHeavyweight:0x9a5aff};
    cast.belt.userData.plateM.color.setHex(beltCols[classOf(F[0].cfg)]||0xf5c542);}}
  if(SETTINGS.rounds>0&&MODES[G.mode].periods>1)G.periodsOverride=SETTINGS.rounds;
@@ -11653,7 +11778,7 @@ var CAF_SKINS=['#2e1a10','#5a3822','#8a5a34','#a06a3c','#c99a68','#b98a5a','#e0a
 var CAF_COLORS=['#14141a','#7a1420','#123a7a','#14532d','#f5c542','#f0f0f0','#5a2c14','#2a1a4a','#8a6414','#0e4a4a'];
 var cafDraft=null,cafEditIdx=-1;
 function newCafDraft(){
- return {name:CAF_NAMES[0],nick:CAF_NICKS[0],home:CAF_HOMES[0],record:'0-0',age:25,
+  return {name:CAF_NAMES[0],nick:CAF_NICKS[0],home:CAF_HOMES[0],record:'0-0',age:25,sex:'male',female:false,
   wclass:'Welterweight',wt:'170',ht:"5'11\"",reach:'74"',style:'Balanced',style2:'Striker',
   skin:CAF_SKINS[2],skinIdx:3,hair:'#14100c',hairStyle:'short',beard:false,tattoo:'none',
   build:1.0,h:1.0,shorts:CAF_COLORS[0],trim:'#f5c542',gloves:0x14141a,glb:'tan',
@@ -11667,16 +11792,32 @@ function cafRows(){
   {label:'NAME',val:d.name,adj:function(dir){var i=CAF_NAMES.indexOf(d.name);d.name=CAF_NAMES[(i+dir+CAF_NAMES.length)%CAF_NAMES.length];}},
   {label:'NICKNAME',val:d.nick,adj:function(dir){var i=CAF_NICKS.indexOf(d.nick);d.nick=CAF_NICKS[(i+dir+CAF_NICKS.length)%CAF_NICKS.length];}},
   {label:'HOMETOWN',val:d.home,adj:function(dir){var i=CAF_HOMES.indexOf(d.home);d.home=CAF_HOMES[(i+dir+CAF_HOMES.length)%CAF_HOMES.length];}},
-  {label:'WEIGHT CLASS',val:d.wclass,adj:function(dir){var i=WCLASSES.indexOf(d.wclass);
-    d.wclass=WCLASSES[(i+dir+WCLASSES.length)%WCLASSES.length];
-    d.wt=String(CLASS_SCALE[d.wclass].wt);}},
+   {label:'GENDER',val:isFemale(d)?'Female — women only':'Male — men only',adj:function(){
+     var fem=!isFemale(d);d.sex=fem?'female':'male';d.female=fem;
+     if(fem){d.beard=false;d.goatee=false;d.wclass="Women's Bantamweight";
+      d.ht="5'6\"";d.reach='67"';d.build=Math.min(d.build,1.0);d.h=Math.min(d.h,0.98);
+      d.glb=d.build>=0.95?'light':'tan';
+      if(['buzz','mohawk','afro','bald'].indexOf(d.hairStyle)>=0)d.hairStyle='ponytail';}
+     else{d.wclass='Welterweight';d.ht="5'11\"";d.reach='74"';
+     d.glb=d.build>1.08?'deep':d.build<0.94?'tan':'light';}
+     d.wt=String(CLASS_SCALE[d.wclass].wt);}},
+  {label:'WEIGHT CLASS',val:d.wclass,adj:function(dir){
+     var opts=(isFemale(d)?WOMEN_CLASSES:MEN_CLASSES).concat(['Open Weight']);
+     var i=opts.indexOf(d.wclass);if(i<0)i=0;
+     d.wclass=opts[(i+dir+opts.length)%opts.length];
+     d.wt=String(CLASS_SCALE[d.wclass].wt);}},
   {label:'SKIN TONE',val:'Tone '+d.skinIdx+' / 8',adj:function(dir){d.skinIdx=((d.skinIdx-1+dir+8)%8)+1;d.skin=CAF_SKINS[d.skinIdx-1];}},
-  {label:'BUILD',val:d.build<0.94?'Lean':d.build>1.08?'Heavy':'Athletic',adj:function(dir){d.build=clamp(+(d.build+dir*0.07).toFixed(2),0.86,1.26);
-    d.glb=d.build>1.08?'deep':d.build<0.94?'tan':'light';}},
+  {label:'BUILD',val:d.build<0.94?'Lean':d.build>1.08?'Heavy':'Athletic',adj:function(dir){
+     d.build=clamp(+(d.build+dir*0.07).toFixed(2),0.84,isFemale(d)?1.05:1.26);
+     d.glb=isFemale(d)?(d.build>=0.95?'light':'tan'):
+      d.build>1.08?'deep':d.build<0.94?'tan':'light';}},
   {label:'HEIGHT',val:Math.round(66+d.h*10)+' in',adj:function(dir){d.h=clamp(+(d.h+dir*0.02).toFixed(2),0.92,1.08);}},
-  {label:'HAIR',val:d.hairStyle,adj:function(dir){var hs=['short','buzz','mohawk','braids','afro','curly','long','bald'];
+  {label:'HAIR',val:d.hairStyle,adj:function(dir){var hs=isFemale(d)?
+     ['ponytail','bun','cornrows','braids','long','curly','short','buzz']:
+     ['short','buzz','mohawk','braids','afro','curly','long','bald'];
     d.hairStyle=hs[(hs.indexOf(d.hairStyle)+dir+hs.length)%hs.length];}},
-  {label:'FACIAL HAIR',val:d.beard?'Beard':'Clean',adj:function(){d.beard=!d.beard;}},
+  {label:'FACIAL HAIR',val:isFemale(d)?'Clean':d.beard?'Beard':'Clean',
+    adj:function(){if(!isFemale(d))d.beard=!d.beard;}},
   {label:'TATTOO',val:d.tattoo,adj:function(dir){var ts=['none','sleeve','chest','back'];
     d.tattoo=ts[(ts.indexOf(d.tattoo)+dir+ts.length)%ts.length];}},
   {label:'SHORTS',val:d.shorts,adj:function(dir){var i=CAF_COLORS.indexOf(d.shorts);d.shorts=CAF_COLORS[(i+dir+CAF_COLORS.length)%CAF_COLORS.length];}},
@@ -11702,15 +11843,23 @@ function refreshCafPreview(){
  F=[makeFighterState(cafDraft,0,-0.85,0,0)];
  F[0].facing=0.55;
 }
+function normalizeCAF(d){
+ if(!d)return d;
+ d.sex=isFemale(d)?'female':'male';d.female=isFemale(d);
+ var opts=(d.female?WOMEN_CLASSES:MEN_CLASSES).concat(['Open Weight']);
+ if(opts.indexOf(d.wclass)<0)d.wclass=d.female?"Women's Bantamweight":'Welterweight';
+ if(d.female){d.beard=false;d.goatee=false;
+  if(d.glb!=='tan'&&d.glb!=='light')d.glb='tan';}
+ d.wt=String(CLASS_SCALE[d.wclass].wt);return d;}
 function showCreator(){
  G.screen='creator';G.phase='menu';
- if(!cafDraft)cafDraft=newCafDraft();
+ if(!cafDraft)cafDraft=newCafDraft();normalizeCAF(cafDraft);
  buildArena('cage');refreshCafPreview();
  var rows=cafRows();G.menuItems=rows;
  if(G.sel>=rows.length)G.sel=0;
  menuHTML('<div class="overlay" style="align-items:flex-end;justify-content:center;background:linear-gradient(90deg,transparent 42%,rgba(3,3,8,.82) 62%)">'+
   '<div style="width:min(480px,58vw);text-align:left"><div class="scrTitle" style="font-size:clamp(24px,4.5vw,40px)">CREATE FIGHTER</div>'+
-  '<div class="subtitle">STAT POOL LEFT: '+cafPool()+'</div>'+
+   '<div class="subtitle">STAT POOL LEFT: '+cafPool()+' • '+(isFemale(cafDraft)?'FEMALE — FIGHTS WOMEN ONLY':'MALE — FIGHTS MEN ONLY')+'</div>'+
   '<div style="margin-top:10px;max-height:62vh;overflow-y:auto;padding-right:6px">'+
   rows.map(function(r,i){
    return '<button class="menuItem" data-i="'+i+'" style="width:100%;padding:7px 12px;font-size:15px;margin-bottom:5px">'+
@@ -11725,14 +11874,14 @@ function showCreator(){
 function cafAction(act){
  var saved=loadCAF();
  if(act==='save'){
-  var copy=JSON.parse(JSON.stringify(cafDraft));
+  var copy=normalizeCAF(JSON.parse(JSON.stringify(cafDraft)));
   if(cafEditIdx>=0&&saved[cafEditIdx])saved[cafEditIdx]=copy;else saved.push(copy);
   saveCAF(saved);cafEditIdx=saved.length-1;
   announce('FIGHTER SAVED',copy.name+' joins the roster','#ffe27a',1400);uiBlip();showCreator();
  }else if(act==='load'){
   if(!saved.length){announce('NO SAVED FIGHTERS','','#cccccc',900);return;}
   cafEditIdx=(cafEditIdx+1)%saved.length;
-  cafDraft=JSON.parse(JSON.stringify(saved[cafEditIdx]));
+  cafDraft=normalizeCAF(JSON.parse(JSON.stringify(saved[cafEditIdx])));
   announce('LOADED',cafDraft.name,'#9ad1ff',900);showCreator();
  }else if(act==='delete'){
   if(cafEditIdx>=0&&saved[cafEditIdx]){saved.splice(cafEditIdx,1);saveCAF(saved);cafEditIdx=-1;
@@ -11785,7 +11934,7 @@ function menuKey(k){
   pickOpponent();showScreen('fighter');return;}
  else return;
  paintSel();
- if(G.screen==='fighter'){G.fighter=G.menuItems[G.sel];buildPreview();}
+ if(G.screen==='fighter'){G.fighter=G.menuItems[G.sel];ensureOpponent();buildPreview();}
  if(G.screen==='venue'){G.venue=G.menuItems[G.sel];buildArena(G.venue);buildPreview();}
 }
 function cafAdjust(dir){
@@ -11819,14 +11968,19 @@ function menuConfirm(){
   if(item==='FIGHT'){G.creative=null;showScreen('mode');}
   else if(item==='CREATIVE')showScreen('creative');
   else if(item==='CAREER'){G.career=loadJSON('cl_career',{step:0});G.creative=null;G.mode='mma';
-   G.venue='cage';showScreen('fighter');G.careerPick=true;}
+   G.venue='cage';if(G.wclass==='Open Weight')G.wclass=classOf(roster()[G.fighter]);
+   showScreen('fighter');G.careerPick=true;}
   else if(item==='TOURNAMENT'){G.tourney=loadJSON('cl_tourney',{round:0});G.creative=null;
-   G.mode='mma';G.venue='cage';showScreen('fighter');G.tourneyPick=true;}
+   G.mode='mma';G.venue='cage';if(G.wclass==='Open Weight')G.wclass=classOf(roster()[G.fighter]);
+   showScreen('fighter');G.tourneyPick=true;}
   else if(item==='DAILY CHALLENGE'){var seed=dailySeed();
    G.creative=null;G.mode=MODE_ORDER[seed%MODE_ORDER.length];G.venue=defaultVenue(G.mode);
-   G.fighter=seed%32;G.opp=(seed*7+3)%32;if(G.opp===G.fighter)G.opp=(G.opp+1)%32;
-   G.wclass=classOf(roster()[G.fighter]);showScreen('tape');
-   announce('DAILY CHALLENGE',MODES[G.mode].name+' • '+roster()[G.opp].cfg?roster()[G.opp].name:'','#ffd23e',1600);}
+   G.fighter=seed%FIGHTERS.length;
+   var dMe=FIGHTERS[G.fighter],dPool=FIGHTERS.map(function(f,i){return i;}).filter(function(i){
+    return i!==G.fighter&&sexOf(FIGHTERS[i])===sexOf(dMe)&&classOf(FIGHTERS[i])===classOf(dMe);});
+   G.opp=dPool[(seed*7+3)%dPool.length];
+   G.wclass=classOf(dMe);showScreen('tape');
+   announce('DAILY CHALLENGE',MODES[G.mode].name+' • '+roster()[G.opp].name,'#ffd23e',1600);}
   else if(item==='RECORDS')showRecords();
   else if(item==='CREATE FIGHTER'){cafDraft=cafDraft||newCafDraft();G.sel=0;showCreator();}
   else if(item==='MOVES LIST')showScreen('moves');
@@ -12097,7 +12251,8 @@ setInterval(function(){
 /* ---------------- Debug / test hooks ---------------- */
 window.__CL={
  G:G,renderer:renderer,camera:camera,scene:scene,F:function(){return F;},MODES:MODES,FIGHTERS:FIGHTERS,CREATIVE:CREATIVE,RULESETS:RULESETS,VENUES:VENUES,
- roster:function(){return roster().length;},
+ roster:function(){return roster().length;},sexOf:sexOf,pickOpponent:pickOpponent,
+ selectableFighters:selectableFighters,careerOpponent:careerOpponent,WCLASSES:WCLASSES,
  glb:function(){return {ready:glbReady,failed:glbFailed,
   pool:{deep:glbPool.deep.length,tan:glbPool.tan.length,light:glbPool.light.length,
    rocket1:glbPool.rocket1.length,rocket4:glbPool.rocket4.length,
