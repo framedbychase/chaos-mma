@@ -123,6 +123,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#050507;font-family:
 .modeGrid{width:min(760px,94vw)}
 .modeCard{clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);transition:transform .12s}
 .modeCard.sel{transform:translateX(12px)}
+.modeTabs{display:flex;gap:8px;margin:14px 0 4px;width:min(760px,94vw)}
+.modeTab{flex:1;padding:10px 14px;text-align:left;font-weight:900;font-style:italic;letter-spacing:1.5px;font-size:clamp(17px,2.4vw,23px);color:#cfd6e4;background:rgba(10,12,16,.82);border:1px solid rgba(255,255,255,.18);clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);cursor:pointer}
+.modeTab small{display:block;font-size:11px;font-style:normal;letter-spacing:.5px;color:#9aa6ba;margin-top:2px;text-transform:none}
+.modeTab.on{color:#141414;background:#f5c542;border-color:#f5c542}
+.modeTab.on small{color:#4a3a08}
 @media (max-width:900px){.featuredRow{display:none}.profileCorner{top:12px;right:12px}}
 /* === Home screen photo backdrop: Dlow photos, grey silhouettes on white === */
 .overlay.titleScr{background:#f5f5f2}
@@ -3963,6 +3968,9 @@ var MODES={
  mma:{id:'mma',name:'MMA',ico:'🥊',arena:'cage',periods:3,time:300,strikes:true,periodLbl:'ROUND',
    desc:'Cage. Strikes, clinch, takedowns, ground & submissions.',
    rules:'KO / TKO / SUBMISSION / DECISION • 3 ROUNDS'},
+ bk:{id:'bk',name:'BARE KNUCKLE BOXING',ico:'✊',arena:'ring',periods:5,time:120,strikes:true,periodLbl:'ROUND',boxing:true,
+   desc:'No gloves, wraps stop at the knuckles. Toe the line, punches only — jab, cross, hooks, uppercuts, body work. Cuts end fights.',
+   rules:'5 ROUNDS × 2:00 (TITLE 7 • SETTINGS 12×3:00) • PUNCHES ONLY • 10-COUNT • 3 KNOCKDOWNS = TKO • DOCTOR/CUTS'},
  mt:{id:'mt',name:'MUAY THAI',ico:'🦵',arena:'ring',periods:3,time:300,strikes:true,periodLbl:'ROUND',
    desc:'Ring & ropes. Plum clinch, knees, elbows, teeps, sweeps & dumps. No ground game.',
    rules:'KO / DECISION • CLINCH & KICKS SCORE BIG • 3 ROUNDS'},
@@ -3976,18 +3984,22 @@ var MODES={
    desc:'No-gi grappling. Pass 3, mount/back 4, sweep 2. Submission ends it instantly.',
    rules:'SUBMISSION WINS • TD 2 • PASS 3 • MOUNT/BACK 4 • SWEEP 2'}
 };
-var MODE_ORDER=['mma','mt','folk','free','bjj'];
+var MODE_ORDER=['mma','bk','mt','folk','free','bjj'];
+var MODE_TABS=[
+ {id:'striking',name:'STRIKING',ico:'🥊',desc:'MMA • Bare Knuckle Boxing • Muay Thai',modes:['mma','bk','mt']},
+ {id:'showdown',name:'SHOWDOWN',ico:'🤼',desc:'Jiu-Jitsu • Folkstyle • Freestyle — grappling only',modes:['bjj','folk','free']}];
+function modeTabOf(id){for(var i=0;i<MODE_TABS.length;i++)if(MODE_TABS[i].modes.indexOf(id)>=0)return MODE_TABS[i].id;return 'striking';}
 var VENUES={
  cage:{id:'cage',name:'THE OCTAGON',ico:'⬢',desc:'Chain-link cage. Drive him into the fence.',modes:['mma','mt']},
- ring:{id:'ring',name:'THE RING',ico:'🟥',desc:'Ropes & canvas. Trap him in the corner.',modes:['mt','mma']},
- whiteRing:{id:'whiteRing',name:'WHITE RING — TOKYO',ico:'⬜',desc:'Japanese arena presentation. White canvas, quiet crowd, referee & judges at ringside.',modes:['mma','mt']},
+ ring:{id:'ring',name:'THE RING',ico:'🟥',desc:'Ropes & canvas. Trap him in the corner.',modes:['bk','mt','mma']},
+ whiteRing:{id:'whiteRing',name:'WHITE RING — TOKYO',ico:'⬜',desc:'Japanese arena presentation. White canvas, quiet crowd, referee & judges at ringside.',modes:['mma','mt','bk']},
  hexRing:{id:'hexRing',name:'THE HEX RING',ico:'⬡',desc:'Six-sided ring, midnight & gold. Six corners to trap him in, ropes rebound at angles.',modes:['mma','mt']},
  hexLucha:{id:'hexLucha',name:'HEX RING — LUCHA',ico:'🎭',desc:'Six-sided ring, lucha colors. Springy ropes, corner traps, crowd on its feet.',modes:['mma','mt']},
  pit:{id:'pit',name:'THE PIT',ico:'🕳️',desc:'Sunken pit, sloped walls. Wall-walk off the slope.',modes:['mma','mt']},
  outside:{id:'outside',name:'OUTSIDE PIT',ico:'🌅',desc:'Dirt & concrete at sunset. Crates hurt.',modes:['mma','mt','bjj']},
  matFolk:{id:'matFolk',name:'WRESTLING MAT',ico:'🤼',desc:'College mat, circle & starting lines.',modes:['folk','free','bjj']},
  matFree:{id:'matFree',name:'OLYMPIC MAT',ico:'🏅',desc:'Red zone, passivity clock, push-outs.',modes:['free','folk']},
- backyard:{id:'backyard',name:'THE BACKYARD',ico:'🏡',desc:'Grass, chain fence, crowd on top of you. Streetbeefs rules.',modes:['mma','mt']},
+ backyard:{id:'backyard',name:'THE BACKYARD',ico:'🏡',desc:'Grass, chain fence, crowd on top of you. Streetbeefs rules.',modes:['mma','mt','bk']},
  matBjj:{id:'matBjj',name:'JIU-JITSU MAT',ico:'🥋',desc:'No-gi mat hall. Points & submissions.',modes:['bjj','folk','free']}
 };
 var VENUE_ORDER=['cage','ring','whiteRing','hexRing','hexLucha','pit','outside','backyard','matFolk','matFree','matBjj'];
@@ -4018,6 +4030,7 @@ function rulesetOf(){ /* effective ruleset: MMA discipline only, creative keeps 
  return RULESETS[G.ruleset]||RULESETS.unified;}
 function effPeriods(){if(rulesetOf().noRounds)return 1;
  if(G.periodsOverride)return G.periodsOverride;
+ if((G.titleFight||G.tourneyFinal)&&G.mode==='bk')return 7; /* bare-knuckle title distance */
  if((G.titleFight||G.tourneyFinal)&&(G.mode==='mma'||G.mode==='mt'))return 5; /* championship distance 5x5 */
  return MODES[G.mode].periods;}
 function periodTime(mode,period){
@@ -4027,6 +4040,7 @@ function periodTime(mode,period){
   if(typeof SETTINGS!=='undefined'&&SETTINGS.prideFirst==='arcade')return 120;
   return period<=1?600:300; /* 10-min first, 5-min championship rounds */
  }
+ if(mode==='bk')return (typeof SETTINGS!=='undefined'&&SETTINGS.rounds>=12)?180:120; /* 5/7x2:00 BKFC, 12x3:00 classic */
  return MODES[mode].time;}
 /* Create-a-Fighter storage */
 function loadCAF(){try{var a=JSON.parse(localStorage.getItem('cl_caf_v1')||'[]');return Array.isArray(a)?a:[];}catch(e){return[];}}
@@ -4590,7 +4604,7 @@ function floorCanvasTex(kind){if(_floorTexCache[kind])return _floorTexCache[kind
   g.fillText(lucha?'• SEIS ESQUINAS •':'• SIX SIDES •',w/2,h/2+142);}
  else if(kind==='ring'){g.fillStyle='rgba(20,30,60,0.75)';g.font='italic 900 92px Arial';
   g.fillText('CHAOS',w/2,h/2-16);g.fillText('MMA',w/2,h/2+80);
-  g.font='700 32px Arial';g.fillText('• MUAY THAI •',w/2,h/2+138);
+  g.font='700 32px Arial';g.fillText(G.mode==='bk'?'• BARE KNUCKLE •':'• MUAY THAI •',w/2,h/2+138);
   g.strokeStyle='rgba(200,30,30,0.5)';g.lineWidth=6;g.strokeRect(60,60,w-120,h-120);}
  else if(kind==='pit'){g.strokeStyle='rgba(245,197,66,0.9)';g.lineWidth=12;g.strokeRect(70,70,w-140,h-140);
   g.fillStyle='rgba(220,170,60,0.9)';g.font='italic 900 110px Arial';g.fillText('THE PIT',w/2,h/2+36);}
@@ -7253,6 +7267,7 @@ function buttonLabels(){
  if(G.pos==='sub')return G.sub.att===player?['TIGHTEN!','TIGHTEN!','TIGHTEN!','TIGHTEN!','HOLD','TIGHTEN!']:['ESCAPE!','ESCAPE!','ESCAPE!','ESCAPE!','DEFEND','ESCAPE!'];
  if(G.pos==='pin')return G.pin.att===player?['PIN!','PIN!','PIN!','PIN!','HOLD','PIN!']:['BRIDGE!','BRIDGE!','BRIDGE!','BRIDGE!','DEFEND','BRIDGE!'];
  if(G.pos==='clinch'){
+  if(m==='bk')return['BODY HOOK','UPPERCUT','REAR BODY','BREAK','BLOCK','BREAK'];
   if(m==='mt')return['KNEE','ELBOW','DUMP','TRANSITION','BLOCK','BREAK'];
   if(m==='mma'&&rulesetOf().piledriver)return['KNEE',rulesetOf().headbutt?'HEADBUTT':'ELBOW','PILEDRIVER / TD','TRANSITION','BLOCK','BREAK'];
   if(m==='mma')return['KNEE','ELBOW','TRIP / TD','TRANSITION','BLOCK','BREAK'];
@@ -7273,6 +7288,7 @@ function buttonLabels(){
     ['HEAD STOMP','SOCCER KICK','FLYING STOMP','GROUNDED KNEE','BLOCK','DODGE']:
     ['FOLLOW TO GROUND','FOLLOW TO GROUND','LET HIM UP','CLINCH / TD','BLOCK','DODGE'];
    return['JAB','CROSS','KICK','CLINCH / TD','BLOCK','DODGE'];}
+ if(m==='bk')return['JAB','CROSS','LEAD HOOK','TIE-UP','BLOCK','DODGE'];
  if(m==='mt')return['JAB','ELBOW','ROUND KICK','CLINCH','BLOCK','DODGE'];
  if(m==='bjj')return['TAKEDOWN','TIE-UP','PULL GUARD','THROW','DEFEND','DODGE'];
  return['SHOT','TIE-UP','THROW','SNAP / DRAG','SPRAWL','LEVEL FAKE'];
@@ -7321,7 +7337,7 @@ function scoreRound(){
  var d0=G.roundDmg[0]+kd[0]*22+(F[0].tds-(G.roundTD0?G.roundTD0[0]:0))*4;
  var d1=G.roundDmg[1]+kd[1]*22+(F[1].tds-(G.roundTD0?G.roundTD0[1]:0))*4;
  var w=d0===d1?-1:(d0>d1?0:1),margin=Math.abs(d0-d1);
- var loserPts=(kd[1-w]>0||margin>26)?8:9;
+ var loserPts=kd[1-w]>=2?7:(kd[1-w]>0||margin>26)?8:9; /* 10-8 one KD, 10-7 two */
  if(w<0){G.roundScores[0].push(10);G.roundScores[1].push(10);}
  else{G.roundScores[w].push(10);G.roundScores[1-w].push(loserPts);}
  G.roundKD0=[F[0].knockdowns,F[1].knockdowns];
@@ -7451,7 +7467,7 @@ function moveCat(name){var mv=MOVES[name];if(!mv)return 'grapple';if(mv.cat)retu
  if(name==='elbow')return 'elbow';
  if(name==='gnp')return 'ground';
  return mv.dmg?'punch':'grapple';}
-function signatureMove(f){var arch=f.cfg.idleType||'';
+function signatureMove(f){if(isBoxing())return f.cfg.idleType==='boxer'?'sigcheckhook':'sigblitzhook';var arch=f.cfg.idleType||'';
  if(arch==='karate')return 'pelekick';
  if(arch==='boxer')return 'sigcheckhook';
  if(f.cfg.style==='Muay Thai')return 'sigjumpelbow';
@@ -7589,7 +7605,7 @@ var COMBAT={
    def.dmgArm=(def.dmgArm||0)+0.8+mv.dmg*0.16;
    c.stun.arm+=dmg*0.5;c.shortDmg.arm+=dmg;
   }else if(zone==='head'){def.dmgHead+=dmg;c.shortDmg.head+=dmg;
-   if(mv.cut||(ctx.rng||Math.random)()<0.1)def.cut=(def.cut||0)+dmg*0.4;
+   if(mv.cut||(ctx.rng||Math.random)()<(isBoxing()?0.42:0.1))def.cut=(def.cut||0)+dmg*(isBoxing()?0.85:0.4); /* bare knuckles open cuts */
   }else if(zone==='body'){def.dmgBody+=dmg;c.shortDmg.body+=dmg;
    def.stam=clamp(def.stam-dmg*0.85,0,COMBAT.cap(def));
    c.fatigue=clamp(c.fatigue+dmg*0.14,0,46);    /* body work steals late rounds */
@@ -7767,9 +7783,12 @@ var COMBAT={
  }
 };
 
+var BOXING_PUNCHES={jab:1,cross:1,hook:1,leadhook:1,rearhook:1,leadupper:1,rearupper:1,overhand:1,bodyjab:1,bodycross:1,leadbodyhook:1,rearbodyhook:1,spinbackfist:1,sigblitzhook:1,sigcheckhook:1};
+function isBoxing(){return G.mode==='bk';}
 function startMove(f,name,data){
  var mv=MOVES[name];if(!mv)return false;
  if(mv.dmg&&!MODES[G.mode].strikes)return false; /* mode legality, all paths */
+ if(isBoxing()&&name!=='dodge'&&!BOXING_PUNCHES[name])return false; /* punches only: no kicks/elbows/knees/TD/ground */
  var spd=(0.85+(f.cfg.stats.SPD-70)/120)/(f.cfg.animScale||1); /* faster fighters animate faster */
  var durScale=mv.dmg?0.86:0.92; /* snappier startup/recovery, combos flow */
  f.action={name:name,t:0,dur:mv.dur/spd*durScale,hitAt:mv.hitAt,hitDone:false,data:data||{},
@@ -7841,7 +7860,7 @@ function knockdown(att,def,how,level){
  var c=COMBAT.ensure(def);c.kdLevel=level;c.unanswered=0;
  /* EA 4 levels: 1 active (pops up), 2 alert (defensive ground),
     3 vulnerable (GnP finish window), 4 = doKO */
- def.down=level===1?1.15:level===2?1.9:3.4;
+ def.down=isBoxing()?(level===1?2.4:level===2?3.4:4.8):(level===1?1.15:level===2?1.9:3.4); /* mandatory 8-count, compressed */
  var nearFence=(ARENA.kind==='cage'&&Math.sqrt(def.pos.x*def.pos.x+def.pos.z*def.pos.z)>ARENA.radius-1.1)
    ||(ARENA.kind==='ring'&&Math.max(Math.abs(def.pos.x),Math.abs(def.pos.z))>ARENA.half-0.9)
    ||(ARENA.kind==='hexRing'&&Math.sqrt(def.pos.x*def.pos.x+def.pos.z*def.pos.z)>ARENA.apothem-0.6)
@@ -7849,7 +7868,8 @@ function knockdown(att,def,how,level){
  if(nearFence&&level<3){def.down*=0.75;setTimeout(function(){if(def.down>0)announce('CAGE-WALK GET-UP!','','#9ad1ff',900);},500);}
  def.rocked=0;def.action=null;
  G.slowmo=0.55;G.camPunch=1;G.shake=Math.min(0.22,G.shake+0.14);
- announce('KNOCKDOWN!',def.cfg.name+(level===1?' IS DOWN — POPS BACK UP':level===2?' IS DOWN — GUARD UP ON THE CANVAS':' IS DOWN BAD — FINISH WINDOW OPEN'),'#ff8a7a',1600);
+ announce('KNOCKDOWN!',isBoxing()?def.cfg.name+' IS DOWN — REF COUNTS, NEUTRAL CORNER':def.cfg.name+(level===1?' IS DOWN — POPS BACK UP':level===2?' IS DOWN — GUARD UP ON THE CANVAS':' IS DOWN BAD — FINISH WINDOW OPEN'),'#ff8a7a',1600);
+ if(isBoxing()&&def.knockdowns-(G.roundKD0?G.roundKD0[def.idx]:0)>=3){endFight(att,'TKO — THREE KNOCKDOWNS');return;}
  crowdPop();thud(55,0.45,0.5);
  burst(new THREE.Vector3(def.pos.x,1.4,def.pos.z),22,2.6,2);
  if(G.pos==='clinch')breakClinch(att,true);
@@ -8018,7 +8038,7 @@ function enterClinch(initiator,type){
  }
  G.clinchPair=[initiator,foe(initiator)];
  G.pos='clinch';G.clinch.t=0;G.clinch.inactive=0;
- G.clinch.type=type||(G.mode==='mt'?'plum':G.mode==='folk'||G.mode==='free'?
+ G.clinch.type=type||(G.mode==='bk'?'dirtyboxing':G.mode==='mt'?'plum':G.mode==='folk'||G.mode==='free'?
    (initiator.cfg.style==='Wrestler'?'greco':'collar'):
    initiator.cfg.style==='Muay Thai'?'plum':initiator.cfg.style==='Wrestler'?'doubleunder':
    initiator.cfg.style==='BJJ'?'bodylock':'collar');
@@ -8292,6 +8312,13 @@ function bottomSub(f){
    lb/rb/spin/tech/adv/kick + face. Strikes only where the mode allows. */
 function clinchModAction(f,face,mod){
  var m=G.mode;
+ if(m==='bk'){var bt={lb:['leadbodyhook','leadupper','bodyjab','rearbodyhook'],
+  rb:['rearbodyhook','rearupper','bodycross','leadbodyhook'],
+  spin:['spinbackfist','leadhook','rearhook','overhand'],
+  tech:['leadupper','rearupper','overhand','sigcheckhook'],
+  adv:['bodyjab','leadbodyhook','bodycross','rearbodyhook'],
+  kick:['bodyjab','bodycross','leadbodyhook','rearbodyhook']};
+  startMove(f,(bt[mod]||bt.lb)[face]);return;}
  if(G.clinch.type==='frontheadlock'&&face===1&&(mod==='spin'||mod==='tech')&&m!=='mt'){
   startSub(f,'DARCE CHOKE');return;}
  if(m==='mma'||m==='mt'){
@@ -8556,7 +8583,7 @@ function headMoveDo(f,type){
 function chargeMove(f,kind){
  /* sprint charge attacks: momentum scales damage/push, counter risk, fence crash */
  var foeX=foe(f),dist=distF(f,foeX);
- var names={punch:'superman',knee:'flyingknee',kick:rulesetOf().dropkick?'dropkick':'roundkick'};
+ var names={punch:isBoxing()?'overhand':'superman',knee:'flyingknee',kick:rulesetOf().dropkick?'dropkick':'roundkick'};
  f.charge={kind:kind,mom:f.momentum||0.4};
  f.sprinting=false;
  if(kind==='td'){startMove(f,'shot');return;}
@@ -8586,6 +8613,8 @@ function pressExplicit(f,face,mod){
  if(f.action&&mod!=='lt'){
   if(!tryCancel(f,face===3&&!mod)){bufferInput(f,{kind:'explicit',face:face,mod:mod});return;}
  }
+ if(isBoxing()&&mod==='lt'){ /* body-punch layer instead of grappling */
+  startMove(f,['bodyjab','bodycross','leadbodyhook','rearbodyhook'][face]);return;}
  if(mod==='lt'){ /* grapple layer; head-movement context picks the shot */
   if(face===0){
    if(f.headT>0&&f.headMove==='duck'){f.headT=0;startMove(f,'anklepick');}
@@ -8623,6 +8652,9 @@ function pressExplicit(f,face,mod){
    tech:['superman','flyingelbow','tornadokick','flyingknee'],
    adv:['flyingelbow','superman','axekick','kneehead'],
    kick:['flyingelbow','superman','tornadokick','flyingknee']};
+  if(isBoxing()){f.charge={kind:'strike',mom:f.momentum||0.4};f.sprinting=false;
+   f.vel.x+=Math.sin(f.facing)*3.4;f.vel.z+=Math.cos(f.facing)*3.4;
+   startMove(f,face===0?'jab':face===1?'overhand':face===2?'leadhook':'rearupper');return;}
   if(mod&&sprintTable[mod]){
    var sn=sprintTable[mod][face];
    f.charge={kind:'strike',mom:f.momentum||0.4};f.sprinting=false;
@@ -8659,7 +8691,15 @@ function pressExplicit(f,face,mod){
   announce('SIGNATURE — '+f.cfg.signature+'!','','#ffd23e',1200);crowdPop();
   startMove(f,sig);return;
  }
- var table={
+ var table=isBoxing()?{
+  'null':['jab','cross','leadhook','dodge'],
+  'lb':['leadhook','rearhook','leadupper','rearupper'],
+  'rb':['bodyjab','overhand','bodycross','rearbodyhook'],
+  'spin':['spinbackfist','leadhook','rearhook','overhand'],
+  'tech':['overhand','leadupper','rearupper','sigcheckhook'],
+  'adv':['leadbodyhook','bodycross','rearbodyhook','bodyjab'],
+  'kick':['bodyjab','leadbodyhook','bodycross','rearbodyhook']
+ }:{
   'null':['jab','cross','roundkick','dodge'],
   'lb':['leadhook','rearhook','leadupper','rearupper'],
   'rb':['bodyjab','overhand','legkick','elbow'],
@@ -8693,7 +8733,7 @@ function pressButton(f,btn){ /* btn 0..3, 'block', 'dodge' */
  }
  var d=foe(f),m=G.mode,style=f.cfg.style,dist=distF(f,d);
  if(btn==='dodge'){
-  if(G.pos==='clinch'){grappleAttempt(f,'down','break');return;}
+  if(G.pos==='clinch'){if(m==='bk')breakClinch(f);else grappleAttempt(f,'down','break');return;}
   if(G.pos==='ground'){groundAction(f,2);return;}
   if(ARENA.kind==='pit'&&Math.max(Math.abs(f.pos.x),Math.abs(f.pos.z))>2.35){
    startMove(f,'wallwalk');f.wallBonus=1.4;
@@ -8710,7 +8750,12 @@ function pressButton(f,btn){ /* btn 0..3, 'block', 'dodge' */
  }
  if(G.pos==='clinch'){
   var adv2=f.idx===0?G.clinch.control:-G.clinch.control;
-  if(m==='mt'||m==='mma'){
+  if(m==='bk'){ /* punch out of the tie, or break — no knees/elbows/TD */
+   if(btn===0)startMove(f,'leadbodyhook');
+   else if(btn===1)startMove(f,'leadupper');
+   else if(btn===2)startMove(f,'rearbodyhook');
+   else breakClinch(f);
+  }else if(m==='mt'||m==='mma'){
    var dirty=(m==='mma'&&(G.clinch.type==='collar'||G.clinch.type==='overunder'||G.clinch.type==='dirtyboxing'));
    if(btn===0)startMove(f,dirty?'hook':'knee');
    else if(btn===1)startMove(f,(m==='mma'&&rulesetOf().headbutt)?'headbutt':dirty?'leadupper':'elbow');
@@ -8730,6 +8775,7 @@ function pressButton(f,btn){ /* btn 0..3, 'block', 'dodge' */
   return;
  }
  if(G.pos==='ground'){groundAction(f,btn);return;}
+ if(m==='bk'&&d.down>0&&!d.ko){smallPrompt('NEUTRAL CORNER — REF COUNTS');return;} /* never hit a downed man */
  /* neutral vs a downed foe: grounded strikes where the ruleset allows */
  if(m==='mma'&&d.down>0&&!d.ko){
   if(rulesetOf().stomp)startMove(f,['stomp','soccerkick','flyingstomp','groundknee'][btn]||'stomp');
@@ -8750,6 +8796,13 @@ function pressButton(f,btn){ /* btn 0..3, 'block', 'dodge' */
    if(dist<1.35){if(style==='BJJ'&&Math.random()<0.4)startMove(f,'pullguard');else enterClinch(f);}
    else startMove(f,style==='Wrestler'?'shot':'single');
   }
+ }else if(m==='bk'){
+  if(btn===0)startMove(f,'jab');
+  else if(btn===1){f.alt++;startMove(f,f.alt%2?'cross':'rearhook');}
+  else if(btn===2){f.alt++;startMove(f,dist<1.45?'leadbodyhook':'leadhook');}
+  else{if(dist<1.6)enterClinch(f,'dirtyboxing');
+   else{f.vel.x+=Math.sin(f.facing)*3;f.vel.z+=Math.cos(f.facing)*3;
+    setTimeout(function(){if(G.phase==='fight'&&G.pos==='neutral'&&distF(f,foe(f))<1.5)enterClinch(f,'dirtyboxing');},240);}}
  }else if(m==='mt'){
   if(btn===0)startMove(f,'jab');
   else if(btn===1)startMove(f,dist<1.45?'elbow':'cross');
@@ -8875,6 +8928,16 @@ function clampArena(f){
 /* ---------------- AI (style-driven) ---------------- */
 function aiPickStrike(ai,pl,d){
  var style=ai.cfg.style,arch=ai.cfg.idleType||'',pool=[];
+ if(isBoxing()){
+  if((ai.heat||0)>=100){ai.heat=0;announce('SIGNATURE — '+ai.cfg.signature+'!','','#ff8a7a',1100);return signatureMove(ai);}
+  pool=d<1.35?['leadbodyhook','rearbodyhook','leadupper','rearupper','leadhook']
+   :d<1.85?['jab','cross','leadhook','bodyjab','overhand','rearhook']
+   :['jab','bodyjab','cross'];
+  if(pl.rocked>0)pool=pool.concat(['overhand','rearupper','rearhook']);
+  var bp=pool[Math.floor(Math.random()*pool.length)];
+  if(MOVES[bp]&&d>MOVES[bp].range+0.35&&Math.random()<0.7)return null;
+  return bp;
+ }
  if((ai.heat||0)>=100){ai.heat=0;
   announce('SIGNATURE — '+ai.cfg.signature+'!','','#ff8a7a',1100);return signatureMove(ai);}
  if(d<1.35)pool=['leadelbow','upelbow','kneehead','leadbodyhook','rearbodyhook'];
@@ -8904,7 +8967,11 @@ function aiUpdate(dt,ai){
   ai.moveVec.x=0;ai.moveVec.z=0;
   if(ai.aiThink<=0){ai.aiThink=rand(0.85,1.45)/diff.aiAggro;
    var r=Math.random(),adv=-G.clinch.control;
-   if(m==='mt'||m==='mma'){
+   if(m==='bk'){
+    if(r<0.4)clinchModAction(ai,Math.floor(Math.random()*2),Math.random()<0.5?'lb':'rb');
+    else if(r<0.62)pressButton(ai,0);else if(r<0.8)pressButton(ai,1);
+    else if(r<0.92)pressButton(ai,2);else pressButton(ai,'dodge');
+   }else if(m==='mt'||m==='mma'){
     if(r<0.34)clinchModAction(ai,Math.floor(Math.random()*2),
      style==='Muay Thai'?'lb':Math.random()<0.5?'rb':'spin');
     else if(r<0.58)pressButton(ai,0);else if(r<0.74)pressButton(ai,1);
@@ -8976,7 +9043,7 @@ function aiUpdate(dt,ai){
    if(ai.stam>30&&Math.random()<0.4){ /* sprint in, charge attack at range */
     ai.sprinting=true;ai.momentum=clamp(ai.momentum+0.35,0,1);
     setTimeout(function(){if(G.phase==='fight'&&G.pos==='neutral'&&!ai.action&&distF(ai,foe(ai))<2.6){
-     var ck=['punch','knee','kick','td','clinch'][Math.floor(Math.random()*5)];
+     var ck=isBoxing()?'punch':['punch','knee','kick','td','clinch'][Math.floor(Math.random()*5)];
      if(m!=='mma'&&(ck==='td'||ck==='clinch'))ck='knee';
      chargeMove(ai,ck);}ai.sprinting=false;},650);
    }else if(ai.cfg.tendency&&Math.random()<ai.cfg.tendency.blitz*0.5){
@@ -8984,7 +9051,7 @@ function aiUpdate(dt,ai){
     setTimeout(function(){if(G.phase==='fight'&&G.pos==='neutral')pressButton(ai,0);},300);
    }else if(m==='mt'&&r2<0.3)pressButton(ai,2);
    return;}
-  if((m==='mma'||m==='mt')&&(ai.heat||0)>=100&&d<2.3){
+  if((m==='mma'||m==='mt'||m==='bk')&&(ai.heat||0)>=100&&d<2.3){
    startMove(ai,aiPickStrike(ai,pl,d)); /* full Heat: signature, no gate */
   }else if(m==='mma'){
    var grappleBias=style==='Wrestler'?0.42:style==='BJJ'?0.36:style==='Muay Thai'?0.3:0.16;
@@ -8994,6 +9061,13 @@ function aiUpdate(dt,ai){
    else if(r2<grappleBias)pressButton(ai,3);
    else if(r2<0.62)pressButton(ai,0);
    else if(r2<0.82)pressButton(ai,1);
+   else pressButton(ai,2);
+  }else if(m==='bk'){
+   var pickB=Math.random()<0.45?aiPickStrike(ai,pl,d):null;
+   if(pickB)startMove(ai,pickB);
+   else if(d<1.45&&r2<0.22)pressButton(ai,3); /* tie up inside */
+   else if(r2<0.55)pressButton(ai,0);
+   else if(r2<0.8)pressButton(ai,1);
    else pressButton(ai,2);
   }else if(m==='mt'){
    var pickM=Math.random()<0.36?aiPickStrike(ai,pl,d):null;
@@ -9213,17 +9287,18 @@ function endPeriod(){
   F.forEach(function(f){f.rocked=0;f.action=null;f.sprinting=false;f.charge=null;});
   /* doctor cut check between rounds */
   var cutF=F.length===2?((F[0].cut||0)>(F[1].cut||0)?F[0]:F[1]):null;
-  if(cutF&&(cutF.cut||0)>92){
+  if(cutF&&(cutF.cut||0)>(G.mode==='bk'?62:92)){
    announce('DOCTOR STOPS IT — CUT TOO BAD','🩺 '+cutF.cfg.name+' CANNOT CONTINUE','#ff5a4e',2200);
    showAnnouncer('TKO — DOCTOR STOPPAGE',cutF.cfg.name+' — cut check failed','#ff5a4e',3000);
    endFight(foe(cutF),'TKO — DOCTOR STOPPAGE');return;}
-  if(cutF&&(cutF.cut||0)>35){
+  if(cutF&&(cutF.cut||0)>(G.mode==='bk'?24:35)){
    showAnnouncer('🩺 DOCTOR CHECKS THE CUT',cutF.cfg.name+' — vaseline on, cleared to continue','#9ad1ff',2600);
    announce('DOCTOR CLEARS HIM','CUT WORK IN THE CORNER','#9ad1ff',1600);}
   F.forEach(function(f){f.cut=(f.cut||0)*0.5;}); /* corner cut work */
   if(G.mode!=='folk'&&F.length===2){
    G.phase='break';G.breakT=4.4;G.pos='neutral';G.clinchPair=null;
-   F[0].pos.set(-3.1,0,-1.6);F[1].pos.set(3.1,0,1.6);
+   if(G.mode==='bk'){F[0].pos.set(-0.85,0,0);F[1].pos.set(0.85,0,0);} /* toe the line */
+   else{F[0].pos.set(-3.1,0,-1.6);F[1].pos.set(3.1,0,1.6);}
    F[0].facing=Math.atan2(3.1- -3.1,1.6- -1.6);F[1].facing=Math.atan2(-3.1-3.1,-1.6-1.6);
    F.forEach(function(f){f.vel.x=0;f.vel.z=0;f.down=0;});
    if(cast&&cast.setCard)cast.setCard('ROUND '+G.period,
@@ -9287,7 +9362,7 @@ function fightUpdate(dt,t){
  if(G.pos==='clinch'){
   G.clinch.t+=dt;G.clinch.inactive+=dt;
   F.forEach(function(f){var foeW=foe(f).wtNum||170;f.stam=clamp(f.stam-dt*(1.1+Math.max(0,(foeW-(f.wtNum||170)))/90),0,100);});
-  if(G.clinch.inactive>7&&(G.mode==='mt'||G.mode==='mma')){
+  if((G.mode==='bk'&&G.clinch.inactive>3)||(G.clinch.inactive>7&&(G.mode==='mt'||G.mode==='mma'))){ /* BKFC: ref breaks 3s clinch lull */
    breakClinch(F[0],true);smallPrompt('REF SEPARATES');}
  }
  updateTrans(dt);
@@ -10388,7 +10463,7 @@ function showScreen(screen){
  if(screen==='title'){
   G.creative=null;G.noGloves=false;G.sel=0;
   buildArena('cage');G.venue='cage';buildPreview();
-  var items=[['FIGHT','5 modes • 4 rulesets — Unified • Pride • Vale Tudo • Backyard'],
+  var items=[['FIGHT','STRIKING + SHOWDOWN tabs • 6 modes • 4 rulesets'],
    ['CREATIVE','2v2 • 1v2 • Last Man Standing • Gauntlet • Pit King • Backyard'],
    ['CAREER','Title climb — ladder through your weight class'],
    ['TOURNAMENT','8-man bracket — win 3 to take it'],
@@ -10410,12 +10485,19 @@ function showScreen(screen){
    el.addEventListener('click',function(){audioInit();G.sel=parseInt(el.dataset.go,10);menuConfirm();});});
  }
  else if(screen==='mode'){
-  G.sel=MODE_ORDER.indexOf(G.mode);
-  G.menuItems=MODE_ORDER.slice();
-  menuHTML('<div class="overlay listScr">'+homeBgHTML()+clBars('SELECT MODE')+'<div class="scrTitle">SELECT MODE</div><div class="modeGrid">'+
-   MODE_ORDER.map(function(id,i){var m=MODES[id];
+  if(!G.modeTab||MODE_TABS.map(function(t){return t.id;}).indexOf(G.modeTab)<0)G.modeTab=modeTabOf(G.mode);
+  var tab=MODE_TABS.filter(function(t){return t.id===G.modeTab;})[0];
+  G.menuItems=tab.modes.slice();
+  G.sel=Math.max(0,tab.modes.indexOf(G.mode));
+  menuHTML('<div class="overlay listScr">'+homeBgHTML()+clBars('SELECT MODE')+'<div class="scrTitle">SELECT MODE</div>'+
+   '<div class="modeTabs">'+MODE_TABS.map(function(t){
+     return '<button class="modeTab'+(t.id===G.modeTab?' on':'')+'" data-tab="'+t.id+'">'+t.ico+' '+t.name+'<small>'+t.desc+'</small></button>';}).join('')+'</div>'+
+   '<div class="modeGrid">'+
+   tab.modes.map(function(id,i){var m=MODES[id];
     return '<div class="modeCard" data-i="'+i+'"><div class="ico">'+m.ico+'</div><h3>'+m.name+'</h3><p>'+m.desc+'</p><p style="color:#f5c542;margin-top:6px">'+m.rules+'</p></div>';}).join('')+
-   '</div>'+hint(PADHINT)+'</div>');
+   '</div>'+hint('L1/R1 or Q/E switch tab • '+PADHINT)+'</div>');
+  document.querySelectorAll('#menuRoot [data-tab]').forEach(function(el){
+   el.addEventListener('click',function(){audioInit();G.modeTab=el.dataset.tab;G.mode=MODE_TABS.filter(function(t){return t.id===G.modeTab;})[0].modes[0];uiBlip();showScreen('mode');});});
  }
  else if(screen==='creative'){
   G.sel=0;G.menuItems=CREATIVE_ORDER.slice();
@@ -10521,6 +10603,7 @@ function showMoves(style){
   rows[style].map(function(r){return '• '+r;}).join('<br>')+
   '<br><b>Explicit strikes (all modes with striking):</b> □/J jab, △/K cross, ○/L rear kick, LB/Shift+face hooks & uppercuts, RB/G+face body jab/overhand/leg kick/elbow. <b>LB+RB/Shift+G SPIN:</b> back fist, spinning elbow, spinning back kick, wheel kick. <b>LT+RB/O:</b> lead elbow, body cross, body round kick, front kick. <b>LT+LB/N KICKS:</b> switch, hook, crescent, side. <b>R3/I TECH latch:</b> superman, up elbow, question mark, Pele. Block+□/△ body hook/up elbow, duck+○ calf kick, slip+□/△ lead/rear body hook, lean+✕ knee to head. Sprint layers: flying elbow, jumping back kick, tornado, axe. Walking never changes strike type.'+
    '<br><b>Clinch/ground modifiers:</b> clinch LB knee-head/up-elbow/foot-stomp/shoulder, RB body-hook/elbow/knee, SPIN uchi-mata/lateral-drop, TECH fireman/ankle-pick, front-headlock SPIN+△ Darce. Ground top postured GnP punches/elbows L+R, hammerfist, body punch; bottom elbow/upkick + scissor/hip-bump/flower sweeps; submit+modifier = armbar/triangle/kimura/americana/arm-triangle/omoplata/heel-hook by position. Folk/free/BJJ: modifiers = ankle pick/knee tap/uchi mata/lateral drop/fireman + granby — never strikes.'+'<br><b>Grappling:</b> LT/U verb everywhere; LT+□ shot (double/single/high-crotch/ankle pick), LT+○ throws (hip/shoulder/suplex/powerbomb by tie), guillotine counters shots, kimura/leg-lock in BJJ.'+'<br><b>Universal:</b> RT/F block-sprawl • Space/✕ sway (counter window) • Q deny • clinch pummel prompts J/K'+
+   '<br><b>Bare Knuckle Boxing:</b> □/J jab, △/K cross/rear hook, ○/L lead hook (body hook inside), R1/U tie-up. LB hooks/uppercuts, RB body jab/overhand/body cross, LT body-punch layer, SPIN back fist, TECH overhand/uppercuts/check hook. Punches only — no kicks, elbows, knees, takedowns or ground. Clinch: punch out, ref breaks a 3-second lull. 5×2:00, title 7, Settings 12×3:00. 10-count, 3 knockdowns in a round = TKO, cuts/doctor stoppages, 10-point must.'+
    '<br><b>Rulesets (MMA, any arena):</b> Unified = grounded head strikes illegal, follow him down. Pride/Vale Tudo/Backyard = vs a downed foe J/□ head stomp, K/△ soccer kick, L/○ flying stomp, U/R1 grounded knee; ground top K/△ knee to head; clinch body-lock/double-under K... trip button = piledriver; bottom guard sweep button = piledriver lift; RB+✕ / G+Space at range = dropkick. Pride: 10-min 1st round option, 🟨 yellow card for stalling, whole-fight judging.'+
   '<br><b>Heat:</b> clean strikes & counters build Heat — full Heat makes your next heavy shot a signature finisher, and full Heat + TECH latch throws your style signature (Striker blitz hook, boxer check hook, karate Pele, MT jumping elbow, Wrestler double-leg slam, BJJ flying triangle).</div>'+
   '<button class="bigBtn" data-i="0">BACK</button>'+hint('◀ ▶ switch style • '+PADHINT)+'</div>');
@@ -10582,7 +10665,7 @@ function showTape(){
   '<div class="vsScr">'+
   '<div class="vsLogo">CHAOS <span>MMA</span></div>'+
   '<div class="vsSub">'+(G.creative?CREATIVE[G.creative].name:MODES[G.mode].name+(G.mode==='mma'?' • '+rulesetOf().name:''))+
-   ' • '+VENUES[G.venue].name+' • '+(G.titleFight?'TITLE FIGHT — 5 ROUNDS':DIFFS[G.diff].name)+'</div>'+
+   ' • '+VENUES[G.venue].name+' • '+(G.titleFight?'TITLE FIGHT — '+effPeriods()+' ROUNDS':DIFFS[G.diff].name)+'</div>'+
   '<div class="vsBadge">VS</div>'+
   '<div class="vsTale">'+tale+'</div>'+
   '<div class="namePlate plateL vsPlate">'+plateHTML(a,'L')+'</div>'+
@@ -10634,7 +10717,7 @@ function togglePause(){
 function startFight(){
  audioInit();
  if(G.creative){G.mode='mma';G.noGloves=(G.creative==='nogolve');G.streak=0;}
- else G.noGloves=!!rulesetOf().noGloves;
+ else G.noGloves=G.mode==='bk'||!!rulesetOf().noGloves; /* bare fists, wraps only */
  G.titleFight=!!(G.career&&G.career.step>=3&&!G.creative);
  G.tourneyFinal=!!(G.tourney&&G.tourney.round>=2&&!G.creative);
  buildArena(G.venue);
@@ -10814,6 +10897,10 @@ function menuKey(k){
  else if(k==='enter'||k===' '){menuConfirm();return;}
  else if(k==='escape'||k==='backspace'){menuBack();return;}
  else if(G.screen==='fighter'&&(k==='t'||k==='triangle')){G.selStats=!G.selStats;updateSelectPanel();return;}
+ else if(G.screen==='mode'&&(k==='q'||k==='e'||k==='tab')){
+  var ti=MODE_TABS.map(function(t){return t.id;}).indexOf(G.modeTab||'striking');
+  ti=(ti+(k==='q'?MODE_TABS.length-1:1))%MODE_TABS.length;
+  G.modeTab=MODE_TABS[ti].id;G.mode=MODE_TABS[ti].modes[0];uiBlip();showScreen('mode');return;}
  else if(G.screen==='fighter'&&(k==='q'||k==='e')&&!G.creative){
   var wi=WCLASSES.indexOf(G.wclass);
   G.wclass=WCLASSES[(wi+(k==='e'?1:WCLASSES.length-1))%WCLASSES.length];
@@ -10835,7 +10922,7 @@ function cycleMovesStyle(dir){
 function settingsAdjust(dir){
  var item=G.menuItems[G.sel];
  if(item==='Difficulty')G.diff=(G.diff+dir+DIFFS.length)%DIFFS.length;
- else if(item==='Rounds'){var opts=[0,1,3,5];SETTINGS.rounds=opts[(opts.indexOf(SETTINGS.rounds)+dir+opts.length)%opts.length];}
+ else if(item==='Rounds'){var opts=[0,1,3,5,7,12];SETTINGS.rounds=opts[(opts.indexOf(SETTINGS.rounds)+dir+opts.length)%opts.length];}
  else if(item==='Camera'){var cams=['broadcast','ringside','close'];
   SETTINGS.camera=cams[(cams.indexOf(SETTINGS.camera)+dir+cams.length)%cams.length];}
  else if(item==='Volume'){SETTINGS.volume=clamp(+(SETTINGS.volume+dir*0.1).toFixed(2),0,1);audioInit();}
@@ -10857,7 +10944,7 @@ function menuConfirm(){
   else if(item==='TOURNAMENT'){G.tourney=loadJSON('cl_tourney',{round:0});G.creative=null;
    G.mode='mma';G.venue='cage';showScreen('fighter');G.tourneyPick=true;}
   else if(item==='DAILY CHALLENGE'){var seed=dailySeed();
-   G.creative=null;G.mode=MODE_ORDER[seed%5];G.venue=defaultVenue(G.mode);
+   G.creative=null;G.mode=MODE_ORDER[seed%MODE_ORDER.length];G.venue=defaultVenue(G.mode);
    G.fighter=seed%32;G.opp=(seed*7+3)%32;if(G.opp===G.fighter)G.opp=(G.opp+1)%32;
    G.wclass=classOf(roster()[G.fighter]);showScreen('tape');
    announce('DAILY CHALLENGE',MODES[G.mode].name+' • '+roster()[G.opp].cfg?roster()[G.opp].name:'','#ffd23e',1600);}
@@ -11146,6 +11233,7 @@ window.__CL={
  },
  skipIntro:function(){G.introT=0;G.phase='fight';},
  announce:announce,applyStrike:applyStrike,effPeriods:effPeriods,periodTime:periodTime,
+ startMove:startMove,aiPickStrike:aiPickStrike,knockdown:knockdown,SETTINGS:SETTINGS,MOVES:MOVES,MODE_TABS:MODE_TABS,menuKey:menuKey,
  combat:COMBAT,combatSim:function(n,seed){return COMBAT.simulate(n||500,seed);},
  updateFighter:updateFighter,keys:keys,speak:speak,
  action:function(i,btn){pressButton(F[i],btn);},
