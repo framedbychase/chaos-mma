@@ -28,6 +28,20 @@ html,body{width:100%;height:100%;overflow:hidden;background:#050507;font-family:
 .stamBar.crit{background:linear-gradient(90deg,#c81e1e,#ff5a4e);animation:stamFlash .45s steps(2,start) infinite}
 .right .stamBar.crit{background:linear-gradient(270deg,#c81e1e,#ff5a4e)}
 @keyframes stamFlash{50%{filter:brightness(1.9)}}
+.hpLbl{display:flex;justify-content:space-between;font-size:9px;letter-spacing:2.5px;color:#ffd7d7;font-weight:900;margin-top:6px}
+.fhud.right .hpLbl{flex-direction:row-reverse}
+.hpWrap{height:14px;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.35);margin-top:2px;overflow:hidden;transform:skewX(-18deg);box-shadow:inset 0 0 0 1px rgba(0,0,0,.7)}
+.fhud.right .hpWrap{transform:skewX(18deg)}
+.hpGhost{height:100%;width:100%;background:rgba(255,240,220,.85);transition:width .9s ease-out .25s}
+.right .hpGhost{float:right}
+.hpBar{height:100%;width:100%;margin-top:-14px;background:repeating-linear-gradient(90deg,#d7263d 0 18px,#a31224 18px 20px);transition:width .18s ease-out}
+.right .hpBar{float:right;background:repeating-linear-gradient(270deg,#d7263d 0 18px,#a31224 18px 20px)}
+.hpBar.low{animation:stamFlash .45s steps(2,start) infinite}
+.bkHealthToggle{display:flex;gap:8px;width:min(760px,94vw);margin-top:10px}
+.bkHealthToggle button{flex:1;text-align:left;padding:10px 14px;font-weight:900;font-style:italic;letter-spacing:1px;color:#cfd6e4;background:rgba(10,12,16,.85);border:1px solid rgba(255,255,255,.2);clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);cursor:pointer}
+.bkHealthToggle button small{display:block;font-style:normal;font-weight:700;letter-spacing:.2px;color:#9aa6ba;margin-top:2px}
+.bkHealthToggle button.on{color:#141414;background:#f5c542;border-color:#f5c542}
+.bkHealthToggle button.on small{color:#4a3a08}
 .heatWrap{height:3px;background:rgba(255,255,255,.12);margin-top:3px;overflow:hidden;transform:skewX(-18deg)}
 .fhud.right .heatWrap{transform:skewX(18deg)}
 .heatBar{height:100%;width:0;background:#ffd23e;transition:width .25s ease-out}.right .heatBar{float:right}
@@ -5018,7 +5032,7 @@ function buildCrowd(kind){
  apron.receiveShadow=true;crowdGroup.add(apron);
  scene.add(crowdGroup);
 }
-var ARENA={kind:'cage',radius:4.7,half:3.35,fencePanels:[],ropes:[]};
+var ARENA={kind:'cage',radius:4.7,half:3.35,fencePanels:[],ropes:[],envCars:[],envProps:[]};
 /* ---------------- Presentation cast: referee / doctor / cornermen /
    ring-card carrier / crowd signs & phone lights / belt & trophy ---------------- */
 var cast=null,confettiPieces=[];
@@ -5633,7 +5647,7 @@ function buildArena(kind){
  if(arenaGroup)scene.remove(arenaGroup);
  arenaGroup=new THREE.Group();ARENA.venueKind=kind;
  ARENA.kind=(kind==='whiteRing'?'ring':(kind==='hexRing'||kind==='hexLucha')?'hexRing':kind);
- ARENA.fencePanels=[];ARENA.ropes=[];
+ ARENA.fencePanels=[];ARENA.ropes=[];ARENA.envCars=[];ARENA.envProps=[];if(typeof G!=='undefined')G.envPin=null;
  G.crowdBase=(kind==='whiteRing'?0.026:0.05); /* Japanese crowd: quiet, gasps carry */
   applyGrade(kind);
  var floorM=new THREE.MeshStandardMaterial({map:floorCanvasTex(kind),bumpMap:canvasWeaveTexture(),bumpScale:0.02,roughness:(kind==='whiteRing'?0.88:0.8)});
@@ -6005,12 +6019,32 @@ function buildArena(kind){
    var body=box(1.82,0.46,4.35,paint,0,0.55,0);body.castShadow=true;body.receiveShadow=true;car.add(body);
    car.add(box(1.86,0.16,4.4,mat(0x14161a,0.7),0,0.3,0)); /* rocker / shadow line */
    var nose=box(1.68,0.3,0.75,paint,0,0.44,2.28);nose.rotation.x=0.1;nose.castShadow=true;car.add(nose);
-   var hood=box(1.66,0.1,1.15,paint,0,0.8,1.55);hood.rotation.x=0.06;car.add(hood);
+   var hood=box(1.66,0.1,1.15,paint,0,0.8,1.55);hood.rotation.x=0.06;car.add(hood);var hoodHome={y:hood.position.y,rx:hood.rotation.x};
    var cabin=box(1.5,0.46,1.95,glassM,0,1.04,-0.28);cabin.castShadow=true;car.add(cabin);
    var shield=box(1.46,0.08,0.85,glassM,0,0.94,0.82);shield.rotation.x=-0.62;car.add(shield);
    var rearGlass=box(1.46,0.08,0.75,glassM,0,0.96,-1.32);rearGlass.rotation.x=0.58;car.add(rearGlass);
-   car.add(box(1.54,0.07,1.7,paint,0,1.3,-0.3));
+   var roofPanel=box(1.54,0.07,1.7,paint,0,1.3,-0.3);car.add(roofPanel);var roofHome={y:roofPanel.position.y};
    [-0.93,0.93].forEach(function(sx2){car.add(box(0.04,0.07,3.6,mat(0xd8dce2,0.3,0.8),sx2,0.72,0));}); /* side trim */
+   var envDoors=[],envMirrors=[],envHead=[],envTail=[],envBeams=[],envDents=[];
+   [-1,1].forEach(function(sd){
+    var doorPivot=new THREE.Group();doorPivot.position.set(sd*0.94,0.72,0.92);
+    var doorPanel=box(0.045,0.62,1.08,paint,0,-0.05,-0.54);doorPanel.castShadow=true;doorPivot.add(doorPanel);
+    doorPivot.add(box(0.05,0.34,0.92,glassM,0,0.42,-0.52));
+    doorPivot.add(box(0.06,0.045,0.24,mat(0xd8dce2,0.3,0.8),sd*0.035,0.12,-0.92));
+    car.add(doorPivot);envDoors.push(doorPivot);
+    var mirPivot=new THREE.Group();mirPivot.position.set(sd*0.94,1.02,0.92);
+    mirPivot.add(box(0.16,0.05,0.05,paint,sd*0.07,0,0));
+    var mirHead=box(0.08,0.18,0.3,paint,sd*0.17,0.02,0);mirPivot.add(mirHead);
+    mirPivot.add(box(0.02,0.14,0.25,new THREE.MeshStandardMaterial({color:0xbfe0f2,roughness:0.08,metalness:0.85}),sd*0.215,0.02,0));
+    car.add(mirPivot);envMirrors.push(mirPivot);});
+   /* dent decals: dark creased patches revealed/scaled by impacts */
+   [[-0.45,0.86,1.55,0,0],[0.42,0.86,1.35,0,0],[0,1.35,-0.3,0,0],[-0.94,0.62,0.2,0,1],[0.94,0.62,-0.3,0,1],[0,0.58,2.66,1,0]].forEach(function(dp){
+    var dent=new THREE.Mesh(new THREE.CircleGeometry(0.34,18),
+     new THREE.MeshStandardMaterial({color:0x111318,roughness:0.9,metalness:0.25,transparent:true,opacity:0.82}));
+    dent.position.set(dp[0],dp[1],dp[2]);
+    if(dp[4])dent.rotation.y=dp[0]<0?-Math.PI/2:Math.PI/2;
+    else if(!dp[3])dent.rotation.x=-Math.PI/2;
+    dent.scale.setScalar(0.01);dent.visible=false;car.add(dent);envDents.push(dent);});
    car.add(box(1.86,0.2,0.18,mat(0x1a1c20,0.6),0,0.34,2.55));
    car.add(box(1.86,0.2,0.18,mat(0x1a1c20,0.6),0,0.34,-2.22));
    [[-0.88,1.45],[0.88,1.45],[-0.88,-1.45],[0.88,-1.45]].forEach(function(wp){
@@ -6019,15 +6053,18 @@ function buildArena(kind){
     var hub=cyl(0.16,0.16,0.26,mat(0xb8bcc4,0.3,0.85),wp[0],0.34,wp[1],12);
     hub.rotation.z=Math.PI/2;car.add(hub);});
    [-0.58,0.58].forEach(function(hx){
-    var hl=box(0.4,0.12,0.06,new THREE.MeshBasicMaterial({color:lightsOn?0xfff2c4:0x8a94a2}),hx,0.62,2.62);car.add(hl);
-    car.add(box(0.42,0.12,0.06,new THREE.MeshBasicMaterial({color:0xa81e22}),hx,0.66,-2.32));
-    car.add(box(0.1,0.16,0.28,paint,hx*1.62,1.02,0.92)); /* mirrors */});
+    var hl=box(0.4,0.12,0.06,new THREE.MeshBasicMaterial({color:lightsOn?0xfff2c4:0x8a94a2}),hx,0.62,2.62);car.add(hl);envHead.push(hl);
+    var tl=box(0.42,0.12,0.06,new THREE.MeshBasicMaterial({color:0xa81e22}),hx,0.66,-2.32);car.add(tl);envTail.push(tl);});
    if(lightsOn){[-0.58,0.58].forEach(function(hx){
     var beam=new THREE.Mesh(new THREE.ConeGeometry(0.85,3.4,14,1,true),
      new THREE.MeshBasicMaterial({color:0xffe9b0,transparent:true,opacity:0.07,depthWrite:false,side:THREE.DoubleSide}));
-    beam.position.set(hx,0.55,4.2);beam.rotation.x=-Math.PI/2-0.06;car.add(beam);});}
+    beam.position.set(hx,0.55,4.2);beam.rotation.x=-Math.PI/2-0.06;car.add(beam);envBeams.push(beam);});}
+   car.userData.env={kind:'car',lightsOn:!!lightsOn,hood:hood,hoodHome:hoodHome,roof:roofPanel,roofHome:roofHome,
+    doors:envDoors,mirrors:envMirrors,headlights:envHead,taillights:envTail,beams:envBeams,dents:envDents,
+    state:{impacts:0,dents:0,hoodDent:0,roofDent:0,alarmT:0,alarmCount:0,
+     headlightBroken:[false,false],mirrorBroken:[false,false],doorOpen:[false,false]}};
    arenaGroup.add(car);
-   car.userData.home=car.position.clone();ARENA.fencePanels.push(car);
+   car.userData.home=car.position.clone();ARENA.fencePanels.push(car);ARENA.envCars.push(car);
    return car;}
   function bkBuilding(x,z,ry,w2,h2,d2,col,sign,signCol){
    var b=new THREE.Group();b.position.set(x,0,z);b.rotation.y=ry;
@@ -6039,7 +6076,9 @@ function buildArena(kind){
    for(var wy=1.6;wy<h2-0.6;wy+=1.55)for(var wx=-w2/2+0.9;wx<w2/2-0.5;wx+=1.45){
     b.add(box(0.82,1.05,0.07,Math.random()<0.55?winM:winD,wx,wy,d2/2+0.04));}
    if(sign){var sg=bkSign(sign,'','#14161e',signCol||'#f5c542',Math.min(w2-0.6,6.5),1.05);
-    sg.position.set(0,Math.min(h2-0.75,5.0),d2/2+0.12);b.add(sg);}
+    sg.position.set(0,Math.min(h2-0.75,5.0),d2/2+0.12);b.add(sg);
+    b.userData.env={kind:'storefront',sign:sg,signHome:sg.position.clone(),state:{impacts:0,shakeT:0}};
+    ARENA.envProps.push(b);}
    arenaGroup.add(b);return b;}
   if(kind==='rooftop'){
    /* parapet + coping, fight stays inside the chalk */
@@ -6047,6 +6086,8 @@ function buildArena(kind){
    [[0,-7.6,16,0],[0,7.6,16,0],[-8,0,15.2,1],[8,0,15.2,1]].forEach(function(pp){
     var wall=box(pp[3]?0.42:pp[2],1.05,pp[3]?pp[2]:0.42,parM,pp[0],0.52,pp[1]);
     wall.castShadow=true;wall.receiveShadow=true;arenaGroup.add(wall);
+    wall.userData.env={kind:'parapet',state:{impacts:0}};wall.userData.home=wall.position.clone();
+    ARENA.envProps.push(wall);ARENA.fencePanels.push(wall);
     arenaGroup.add(box(pp[3]?0.56:pp[2],0.1,pp[3]?pp[2]:0.56,mat(0x3a3c42,0.9),pp[0],1.1,pp[1]));});
    /* tar patches, drains, painted BARE KNUCKLE */
    [[-2.9,-2.6,0.95],[3.1,2.7,0.8],[0.6,-3.9,0.65]].forEach(function(tp){
@@ -6058,6 +6099,8 @@ function buildArena(kind){
    [[-5.9,-5.2],[6.1,-4.6],[-6.2,4.8]].forEach(function(ap,ai){
     var ac=box(1.9,1.15,1.5,new THREE.MeshStandardMaterial({map:concreteTexture(2,1),color:0x9aa0a8,roughness:0.7,metalness:0.35}),ap[0],0.58,ap[1]);
     ac.castShadow=true;ac.receiveShadow=true;arenaGroup.add(ac);
+    ac.userData.env={kind:'ac',state:{impacts:0,dents:0}};ac.userData.home=ac.position.clone();
+    ARENA.envProps.push(ac);ARENA.fencePanels.push(ac);
     var fan=cyl(0.52,0.52,0.08,mat(0x2a2d34,0.5,0.6),ap[0],1.2,ap[1],20);arenaGroup.add(fan);
     arenaGroup.add(cyl(0.16,0.16,1.5,mat(0x6a707c,0.4,0.7),ap[0]+1.25,0.75,ap[1]+0.4,12));});
    var bulk=box(3.2,2.5,2.6,new THREE.MeshStandardMaterial({map:sidingTexture('#6a5a4c',3,2),roughness:0.95}),5.9,1.25,5.6);
@@ -6108,9 +6151,14 @@ function buildArena(kind){
    [[5.5,3.2],[-5.5,-3.6],[5.5,-4.2]].forEach(function(cp2){
     arenaGroup.add(cyl(0.34,0.3,0.92,new THREE.MeshStandardMaterial({map:concreteTexture(2,1),color:0x7a828c,roughness:0.55,metalness:0.55}),cp2[0],0.46,cp2[1],14));});
    for(var cn=0;cn<14;cn++){var ca=cn/14*Math.PI*2;
+    var coneG=new THREE.Group();coneG.position.set(Math.cos(ca)*5.15,0,Math.sin(ca)*5.15);
     var cone3=new THREE.Mesh(new THREE.ConeGeometry(0.24,0.62,14),mat(0xe86a1e,0.8));
-    cone3.position.set(Math.cos(ca)*5.15,0.31,Math.sin(ca)*5.15);cone3.castShadow=true;arenaGroup.add(cone3);
-    var band=cyl(0.155,0.19,0.13,mat(0xf2efe4,0.85),Math.cos(ca)*5.15,0.34,Math.sin(ca)*5.15,14);arenaGroup.add(band);}
+    cone3.position.y=0.31;cone3.castShadow=true;coneG.add(cone3);
+    coneG.add(cyl(0.155,0.19,0.13,mat(0xf2efe4,0.85),0,0.34,0,14));
+    coneG.add(box(0.52,0.045,0.52,mat(0xc85a18,0.9),0,0.025,0));
+    coneG.userData.env={kind:'cone',state:{tipped:false,tipT:0,dir:1}};
+    coneG.userData.home=coneG.position.clone();
+    arenaGroup.add(coneG);ARENA.envProps.push(coneG);ARENA.fencePanels.push(coneG);}
    /* parked cars along the block */
    bkCar(-5.9,-9.5,0,0x8a1e22,false);bkCar(5.9,9.8,Math.PI,0x2456a8,false);
    bkCar(-5.9,10.6,0,0xd8d8dc,false);bkCar(5.9,-10.4,Math.PI,0x2a2d34,true);
@@ -6803,6 +6851,7 @@ function actionPose(f,p,t){
   case 'sprawl':p.rootY=-0.34*ext;p.rootPitch=0.5*ext;p.hips=[0.65*ext,0,0];p.spine=[0.45*ext,0,0];
    p.hipL=[0.95*ext,0,0.4];p.kneeL=[0.25,0,0];p.hipR=[0.95*ext,0,-0.4];p.kneeR=[0.25,0,0];
    p.shoulderL=[-1.5*ext,0,0.4];p.elbowL=[-0.3,0,0];p.shoulderR=[-1.5*ext,0,-0.4];p.elbowR=[-0.3,0,0];break;
+  case 'envslam':{var liftE=Math.sin(Math.PI*ph);p.rootY=-0.12+0.3*liftE;p.rootPitch=0.62*liftE;p.hips=[0.55*liftE,0.25*liftE,0];p.spine=[0.6*liftE,0.2*liftE,0];p.chest=[0.45*liftE,0,0];p.head=[0.35*liftE,0,0];p.shoulderL=[-2.1*liftE-0.5,0,0.55];p.elbowL=[-0.7,0,0];p.shoulderR=[-2.1*liftE-0.5,0,-0.55];p.elbowR=[-0.7,0,0];p.hipL=[-0.65*liftE,0,0.25];p.kneeL=[0.85,0,0];p.hipR=[0.45*liftE,0,-0.25];p.kneeR=[0.65,0,0];break;}
   case 'throw':case 'suplex':{var lift=Math.sin(Math.PI*ph);
    p.rootY=-0.18+0.34*lift;p.rootPitch=-0.55*lift;p.hips=[-0.3*lift,0.5*lift,0];
    p.spine=[-0.35*lift,0.3*lift,0];p.chest=[-0.25*lift,0.2*lift,0];p.head=[-0.4*lift,0,0];
@@ -7269,6 +7318,227 @@ function envFxAt(pos,kind){
 }
 function crowdPop(){noiseHit(0.2,0.7,600);tone(160,0.08,0.5);crowdSwell(0.18);setTimeout(function(){noiseHit(0.15,0.6,500);},140);}
 function uiBlip(){tone(660,0.07,0.09,'triangle',880);}
+/* ================================================================
+   INTERACTIVE ENVIRONMENT — bare-knuckle street arenas
+   Parking lot: pin him against a car, flurry, hood/roof slam,
+   dents, alarm chirp + light flash, headlight break, mirror
+   snap, door swing. Rooftop: parapet pin. Street: storefront
+   pin + tippable cones. Defender escapes by mashing dodge/block
+   /punching out; slam has a deny window (dodge/block in time).
+   No pop-up words: prompt line + crowd/audio/visuals only.
+   ================================================================ */
+function envInteractive(){return ARENA.kind==='parkingLot'||ARENA.kind==='rooftop'||ARENA.kind==='street';}
+function envPinLabel(kind){return kind==='car'?'PINNED AGAINST THE CAR':kind==='parapet'?'PINNED ON THE PARAPET':
+ kind==='storefront'?'PINNED AGAINST THE STOREFRONT':'PINNED AGAINST THE CROWD';}
+function nearestEnvCar(pos){var best=null,bd=1e9;
+ (ARENA.envCars||[]).forEach(function(c){var d=c.position.distanceTo(pos);if(d<bd){bd=d;best=c;}});return best;}
+function carAlarmChirp(car,strong){
+ var e=car.userData.env;if(!e)return;e.state.alarmT=Math.max(e.state.alarmT,strong?1.6:1.1);e.state.alarmCount++;
+ tone(1560,0.09,0.09,'square',1560);setTimeout(function(){tone(1560,0.09,0.09,'square',1560);},130);
+ if(strong)setTimeout(function(){tone(1180,0.1,0.14,'square',1180);tone(1560,0.07,0.12,'square',1560);},300);}
+function envCarImpact(car,power,opts){
+ opts=opts||{};if(!car||!car.userData.env)return null;
+ var e=car.userData.env,st=e.state;st.impacts++;
+ /* shudder the whole car on its suspension */
+ G.envFx=G.envFx||[];G.envFx.push({mesh:car,t:0,dir:new THREE.Vector3(opts.dx||0,0,opts.dz||1).normalize()});
+ /* dents: reveal crease decals, hood/roof panels cave in */
+ if(power>=0.55||opts.slam){
+  st.dents=Math.min(e.dents.length,st.dents+1);
+  for(var i=0;i<st.dents;i++){e.dents[i].visible=true;
+   e.dents[i].scale.setScalar(0.55+Math.min(1.15,st.impacts*0.12));}
+  if(opts.surface==='hood'||(!opts.surface&&st.impacts%2===0)){
+   st.hoodDent=Math.min(1,st.hoodDent+0.34);
+   e.hood.position.y=e.hoodHome.y-0.075*st.hoodDent;
+   e.hood.rotation.x=e.hoodHome.rx+0.1*st.hoodDent;}
+  if(opts.surface==='roof'){
+   st.roofDent=Math.min(1,st.roofDent+0.4);
+   e.roof.position.y=e.roofHome.y-0.09*st.roofDent;e.roof.rotation.z=0.05*st.roofDent;}}
+ /* alarm: chirp + flash on any solid impact */
+ if(power>=0.5)carAlarmChirp(car,power>=1.2||opts.slam);
+ /* headlight break: heavy/slam impacts, or accumulated flurry */
+ var side=opts.side!=null?opts.side:(Math.random()<0.5?0:1);
+ if(!st.headlightBroken[side]&&(opts.slam||power>=1.25||(st.impacts>=5&&power>=0.8))){
+  st.headlightBroken[side]=true;
+  e.headlights[side].material=new THREE.MeshBasicMaterial({color:0x2a2d33});
+  if(e.beams[side])e.beams[side].visible=false;
+  burst(car.localToWorld(new THREE.Vector3(side?0.58:-0.58,0.62,2.66)),16,2.4,1.4);
+  noiseHit(0.28,0.22,4200);crowdGasp();}
+ /* mirror snap */
+ if(!st.mirrorBroken[side]&&(opts.slam&&Math.random()<0.7||st.impacts>=7)){
+  st.mirrorBroken[side]=true;
+  burst(car.localToWorld(new THREE.Vector3(side?1.12:-1.12,1.04,0.92)),10,1.8,1.1);
+  noiseHit(0.2,0.16,3600);crowdPop();}
+ /* door swings open on slam / repeated side impacts */
+ if(!st.doorOpen[side]&&(opts.slam||st.impacts>=6)){
+  st.doorOpen[side]=true;noiseHit(0.16,0.3,900);thud(75,0.3,0.3);crowdPop();}
+ thud(62,0.34*Math.min(1.4,power),0.34);rattle();rumble(0.7,0.45,220);
+ if(power>=1)crowdPop();else if(power>=0.65)crowdGasp();
+ return st;}
+function envPropImpact(def,power){
+ /* street cones tip, storefront sign rattles, parapet/AC thud */
+ var want=G.envPin?(G.envPin.kind==='storefront'?'storefront':
+   G.envPin.kind==='parapet'?'parapet':G.envPin.kind==='crowd'?'cone':null):null;
+ var best=null,bd=1e9;
+ (ARENA.envProps||[]).forEach(function(m){
+  if(want&&m.userData.env&&m.userData.env.kind!==want)return;
+  var d=m.position.distanceTo(def.pos);if(d<bd){bd=d;best=m;}});
+ if(!best)(ARENA.envProps||[]).forEach(function(m){var d=m.position.distanceTo(def.pos);if(d<bd){bd=d;best=m;}});
+ if(!best)return null;var e=best.userData.env;if(!e)return null;
+ e.state.impacts=(e.state.impacts||0)+1;
+ if(e.kind==='cone'&&!e.state.tipped){e.state.tipped=true;e.state.tipT=0;
+  e.state.dir=(def.pos.x*best.position.z-def.pos.z*best.position.x)>0?1:-1;
+  noiseHit(0.14,0.2,1400);crowdGasp();}
+ else if(e.kind==='storefront'){e.state.shakeT=0.8;rattle();crowdGasp();}
+ else if(e.kind==='ac'){e.state.dents=(e.state.dents||0)+1;
+  G.envFx=G.envFx||[];G.envFx.push({mesh:best,t:0,dir:new THREE.Vector3(def.pos.x,0,def.pos.z).normalize()});
+  thud(58,0.4,0.4);rattle();crowdPop();}
+ else{thud(70,0.32,0.3);burst(new THREE.Vector3(def.pos.x,1.05,def.pos.z),10,1.7,1.1);crowdGasp();}
+ rumble(0.65,0.4,200);return e;}
+function envImpactAt(att,def,power,opts){
+ opts=opts||{};
+ var dx=def.pos.x-att.pos.x,dz=def.pos.z-att.pos.z,l=Math.sqrt(dx*dx+dz*dz)||1;
+ opts.dx=dx/l;opts.dz=dz/l;
+ if(ARENA.kind==='parkingLot'||(ARENA.kind==='street'&&(G.envPin&&G.envPin.car))){
+  var car=(G.envPin&&G.envPin.car)||nearestEnvCar(def.pos);
+  if(car)return envCarImpact(car,power,opts);}
+ return envPropImpact(def,power);}
+function startEnvPin(att,def,force){
+ if(G.envPin||!envInteractive()||G.phase!=='fight'||att.ko||def.ko||def.down>0)return false;
+ var r=Math.sqrt(def.pos.x*def.pos.x+def.pos.z*def.pos.z);
+ if(!force&&r<ARENA.radius-0.85)return false;
+ var ang=Math.atan2(def.pos.z,def.pos.x);
+ var kind=ARENA.kind==='parkingLot'?'car':ARENA.kind==='rooftop'?'parapet':
+  (Math.abs(def.pos.x)>Math.abs(def.pos.z)*0.8?'storefront':'crowd');
+ var car=kind==='car'?nearestEnvCar(def.pos):null;
+ if(G.pos!=='clinch')enterClinch(att,'dirtyboxing');
+ G.envPin={att:att,def:def,kind:kind,car:car,ang:ang,t:0,escape:0,flurry:0,slams:0,
+  slamWind:0,slamCd:0,aiDenyAt:-1,aiThink:rand(0.35,0.7)};
+ def.envPinned=true;att.envPinning=true;
+ G.clinch.type='dirtyboxing';G.clinch.inactive=0;
+ G.clinch.control=clamp(G.clinch.control+(att.idx===0?34:-34),-100,100);
+ G.promptFlash={txt:envPinLabel(kind)+' — '+(att.idx===0?'FLURRY □△○ • R1/U SLAM':'ESCAPE ✕/SPACE + BLOCK'),t:1.6};
+ envImpactAt(att,def,0.75,{});
+ crowdPop();G.shake=Math.min(0.18,G.shake+0.07);
+ refreshButtons();updateHUD();updateMeter();return true;}
+function clearEnvPin(){
+ if(!G.envPin)return;G.envPin.def.envPinned=false;G.envPin.att.envPinning=false;G.envPin=null;}
+function endEnvPin(reason){
+ var pin=G.envPin;if(!pin)return;var att=pin.att,def=pin.def;clearEnvPin();
+ if(reason==='escape'){
+  var ix=-Math.cos(pin.ang),iz=-Math.sin(pin.ang),tx=-Math.sin(pin.ang),tz=Math.cos(pin.ang);
+  var side=Math.random()<0.5?-1:1;
+  def.pos.x+=ix*0.55+tx*side*0.45;def.pos.z+=iz*0.55+tz*side*0.45;
+  def.vel.x+=ix*2.6+tx*side*2.2;def.vel.z+=iz*2.6+tz*side*2.2;
+  def.wallBonus=Math.max(def.wallBonus,1.2);def.heat=clamp((def.heat||0)+10,0,100);
+  att.hurt=Math.max(att.hurt,0.42);att.action=null;
+  G.promptFlash={txt:'HE SPINS OFF THE '+(pin.kind==='car'?'CAR':pin.kind==='parapet'?'PARAPET':'WALL')+' — COUNTER WINDOW',t:1.3};
+  crowdPop();breakClinch(def,true);}
+ else if(reason==='ref'){G.promptFlash={txt:'REF SEPARATES — OFF THE '+(pin.kind==='car'?'CAR':'WALL'),t:1.3};
+  breakClinch(att,true);}
+ else if(reason==='slam'){/* stays in clinch range, pin spent; bodies reset by positioning */}
+ refreshButtons();updateHUD();updateMeter();}
+function envPinEscapeAttempt(def,strong){
+ var pin=G.envPin;if(!pin||pin.def!==def)return false;
+ if(pin.slamWind>0){ /* deny the slam */
+  pin.slamWind=0;pin.aiDenyAt=-1;pin.escape=clamp(pin.escape+34,0,100);
+  pin.att.hurt=Math.max(pin.att.hurt,0.45);pin.att.action=null;
+  pin.att.stam=clamp(pin.att.stam-5,0,100);
+  G.promptFlash={txt:def.idx===0?'SLAM DENIED — FIGHT OUT!':'HE DENIED THE SLAM',t:1.2};
+  thud(120,0.3,0.2);crowdPop();
+  if(pin.escape>=100)endEnvPin('escape');
+  return true;}
+ var gain=(strong?17:11)+(def.cfg.stats.GRP-pin.att.cfg.stats.GRP)*0.09
+  +(def.stam-pin.att.stam)*0.05+(def.rocked>0?-6:0);
+ pin.escape=clamp(pin.escape+Math.max(5,gain),0,100);
+ def.stam=clamp(def.stam-2.2,0,100);G.clinch.inactive=0;
+ thud(105,0.2,0.14);
+ if(pin.escape>=100)endEnvPin('escape');
+ return true;}
+function envSlamAttempt(att){
+ var pin=G.envPin;if(!pin||pin.att!==att||pin.slamWind>0||pin.slamCd>0||att.action)return false;
+ pin.slamWind=0.55;pin.slamCd=2.6;G.clinch.inactive=0;
+ att.stam=clamp(att.stam-4,0,100);
+ if(pin.def.idx!==0)pin.aiDenyAt=Math.random()<denyChance(att,pin.def)+0.08?rand(0.16,0.42):-1;
+ G.promptFlash={txt:pin.def.idx===0?'DENY THE SLAM — ✕/SPACE OR BLOCK!':
+  (pin.kind==='car'?'HOOD SLAM COMING':'SLAM COMING'),t:0.9};
+ thud(95,0.24,0.16);return true;}
+function resolveEnvSlam(){
+ var pin=G.envPin;if(!pin)return;pin.slamWind=0;pin.aiDenyAt=-1;pin.slams++;
+ var att=pin.att;att.action=null;
+ if(startMove(att,'envslam')){att.action.data.envSlam=true;}
+ else{pin.escape=clamp(pin.escape+25,0,100);}}
+function updateEnvPin(dt){
+ if(G.phase!=='fight'||G.over){if(G.envPin)clearEnvPin();return;}
+ if(!G.envPin){
+  if(!envInteractive()||F.length!==2)return;
+  if(G.pos==='clinch'&&G.clinchPair){
+   var a=G.clinchPair[0],b=G.clinchPair[1];
+   var ra=Math.sqrt(a.pos.x*a.pos.x+a.pos.z*a.pos.z),rb=Math.sqrt(b.pos.x*b.pos.x+b.pos.z*b.pos.z);
+   var att=G.clinch.control>=0?F[0]:F[1],def=foe(att);
+   var rDef=def===a?ra:rb,rAtt=att===a?ra:rb;
+   var adv=att.idx===0?G.clinch.control:-G.clinch.control;
+   if(rDef>ARENA.radius-0.72&&rAtt<rDef-0.12&&adv>-12)startEnvPin(att,def);
+  }else if(G.pos==='neutral'){
+   F.forEach(function(att){var def=foe(att);if(G.envPin)return;
+    var rDef=Math.sqrt(def.pos.x*def.pos.x+def.pos.z*def.pos.z);
+    if(rDef>ARENA.radius-0.38&&distF(att,def)<1.55&&(def.hurt>0.12||def.rocked>0)
+      &&att.action&&MOVES[att.action.name]&&MOVES[att.action.name].heavy)
+     startEnvPin(att,def);});
+  }
+  return;}
+ var pin=G.envPin,att=pin.att,def=pin.def;
+ if(G.pos!=='clinch'||att.ko||def.ko||def.down>0){clearEnvPin();return;}
+ pin.t+=dt;pin.slamCd=Math.max(0,pin.slamCd-dt);
+ G.clinch.inactive=0; /* active pin/flurry: no ref lull break */
+ att.stam=clamp(att.stam-dt*1.7,0,100);
+ def.stam=clamp(def.stam-dt*2.3,0,100);
+ /* passive escape pressure: grappling/stamina/control decide how long it lasts */
+ var adv=att.idx===0?G.clinch.control:-G.clinch.control;
+ var rate=3.2+(def.cfg.stats.GRP-att.cfg.stats.GRP)*0.055+(def.stam-att.stam)*0.035-adv*0.035
+  +(def.rocked>0?-2.4:0)+(att.action?0:1.6);
+ pin.escape=clamp(pin.escape+dt*Math.max(0.4,rate),0,100);
+ if(pin.slamWind>0){
+  pin.slamWind-=dt;
+  if(pin.aiDenyAt>0){pin.aiDenyAt-=dt;
+   if(pin.aiDenyAt<=0){envPinEscapeAttempt(def,true);return;}}
+  if(pin.slamWind<=0)resolveEnvSlam();}
+ if(pin.escape>=100){endEnvPin('escape');return;}
+ if(pin.t>7){endEnvPin('ref');return;}
+ /* AI both sides */
+ pin.aiThink-=dt;
+ if(pin.aiThink<=0){pin.aiThink=rand(0.4,0.8);
+  if(att.idx!==0&&!att.action){
+   if(pin.flurry>=3&&pin.slamCd<=0&&Math.random()<0.55)envSlamAttempt(att);
+   else pressButton(att,Math.floor(Math.random()*3));}
+  if(def.idx!==0&&G.envPin){
+   if(Math.random()<0.62)envPinEscapeAttempt(def,Math.random()<0.4);
+   else if(!def.action)pressButton(def,Math.floor(Math.random()*3));}}
+}
+function updateEnvFx(dt){
+ (ARENA.envCars||[]).forEach(function(car){var e=car.userData.env;if(!e)return;var st=e.state;
+  if(st.alarmT>0){st.alarmT-=dt;
+   var flash=Math.sin(simT*26)>0;
+   e.taillights.forEach(function(tl){tl.material.color.setHex(flash?0xff2a2a:0x6a1216);});
+   e.headlights.forEach(function(hl,i){if(!st.headlightBroken[i])
+    hl.material.color.setHex(flash?0xffffff:(e.lightsOn?0xfff2c4:0x8a94a2));});
+   if(st.alarmT<=0){e.taillights.forEach(function(tl){tl.material.color.setHex(0xa81e22);});
+    e.headlights.forEach(function(hl,i){if(!st.headlightBroken[i])
+     hl.material.color.setHex(e.lightsOn?0xfff2c4:0x8a94a2);});}}
+  e.doors.forEach(function(door,i){var target=st.doorOpen[i]?(i===0?0.95:-0.95):0;
+   door.rotation.y+=(target-door.rotation.y)*Math.min(1,dt*5);});
+  e.mirrors.forEach(function(mir,i){if(st.mirrorBroken[i]){
+    mir.rotation.z+=(((i===0?-1:1)*1.25)-mir.rotation.z)*Math.min(1,dt*7);
+    mir.position.y+=(0.78-mir.position.y)*Math.min(1,dt*5);}});});
+ (ARENA.envProps||[]).forEach(function(m){var e=m.userData.env;if(!e)return;
+  if(e.kind==='cone'&&e.state.tipped){e.state.tipT=Math.min(1,e.state.tipT+dt*3.2);
+   var k=e.state.tipT;m.rotation.z=e.state.dir*1.42*k*k;
+   m.position.y=0.1*k;if(m.userData.home){m.position.x=m.userData.home.x+Math.cos(Math.atan2(m.userData.home.z,m.userData.home.x))*0.35*k;
+    m.position.z=m.userData.home.z+Math.sin(Math.atan2(m.userData.home.z,m.userData.home.x))*0.35*k;}}
+  if(e.kind==='storefront'&&e.state.shakeT>0){e.state.shakeT-=dt;
+   e.sign.position.x=e.signHome.x+Math.sin(simT*34)*0.05*e.state.shakeT;
+   e.sign.rotation.z=Math.sin(simT*29)*0.03*e.state.shakeT;
+   if(e.state.shakeT<=0){e.sign.position.copy(e.signHome);e.sign.rotation.z=0;}}});}
+
 
 /* ---------------- Game state ---------------- */
 var G={screen:'title',mode:'mma',venue:'cage',fighter:0,opp:1,diff:1,sel:0,
@@ -7277,7 +7547,7 @@ var G={screen:'title',mode:'mma',venue:'cage',fighter:0,opp:1,diff:1,sel:0,
  sub:{type:'',att:null,prog:50},pin:{att:null,prog:0},nearFall:{att:null,t:0,awarded:0},
  period:1,clock:120,over:false,winner:null,how:'',hitstop:0,shake:0,slowmo:0,
  camPunch:0,freeze:false,choice:null,roundDmg:[0,0],stallT:0,passivity:{who:-1,t:0},
- introT:0,breakT:0,lastScorer:-1,ruleset:'unified',idleT:[0,0],crowdBase:0.05};
+ introT:0,breakT:0,lastScorer:-1,ruleset:'unified',idleT:[0,0],crowdBase:0.05,envPin:null,bkHealth:'regular'};
 var F=[];
 function makeFighterState(cfgIn,idx,x,z,team){
  var cs=CLASS_SCALE[classOf(cfgIn)]||CLASS_SCALE.Welterweight;
@@ -7288,7 +7558,7 @@ function makeFighterState(cfgIn,idx,x,z,team){
  return {cfg:cfg,idx:idx,team:team==null?idx:team,target:1-idx,rig:rig,
   pos:new THREE.Vector3(x,0,z),vel:{x:0,z:0},
   facing:idx===0?Math.PI/2:-Math.PI/2,phase:idx*2.4,
-  dmgHead:0,dmgBody:0,dmgLeg:0,dmgArm:0,stam:100,score:0,adv:0,strikes:0,tds:0,knockdowns:0,
+  dmgHead:0,dmgBody:0,dmgLeg:0,dmgArm:0,hp:fighterHpMax(cfg),hpMax:fighterHpMax(cfg),hpGhost:fighterHpMax(cfg),stam:100,score:0,adv:0,strikes:0,tds:0,knockdowns:0,
   action:null,blocking:false,dodgeT:0,dodgeDir:1,hurt:0,rocked:0,down:0,ko:false,eliminated:false,
   aiThink:rand(0.2,0.6),plan:'approach',strafe:1,combo:0,comboT:0,wallY:0,wallBonus:0,yellow:0,
   stance:'orthodox',stanceT:0,buffer:null,emote:null,emoteT:0,dapT:0,dapOfferT:0,feintT:0,stanceCd:rand(14,26),
@@ -7409,10 +7679,14 @@ function hudSide(f,side){
   /* Top-corner stamina plates (UFC/EA MMA style). Health stays hidden —
      flash KO can land any moment; only the ROCKED state shows. */
   return name+
+   (bkHealthBarMode()
+    ?'<div class="hpLbl"><span>HEALTH</span><span id="hpPct'+side+'">100%</span></div>'+
+     '<div class="hpWrap"><div class="hpGhost" id="hpGhost'+side+'"></div><div class="hpBar" id="hpBar'+side+'"></div></div>'
+    :'')+
    '<div class="stamLbl"><span>STAMINA</span></div>'+
    '<div class="stamWrap"><div class="stamBar" id="stamBar'+side+'"></div></div>'+
    '<div class="heatWrap"><div class="heatBar" id="heatBar'+side+'"></div></div>'+
-   limbRow(side)+
+   (bkHealthBarMode()?'':limbRow(side))+
    '<div id="hudStatus'+side+'"></div>';
  }
  return name+
@@ -7425,9 +7699,9 @@ function hudSide(f,side){
 var lastHud='',hudSig='';
 function updateHUD(){
  if(G.phase==='menu')return;
- var sig=G.mode+'|'+F.slice(0,2).map(function(f){return f.cfg.name+f.stance+f.corner;}).join('|');
+ var sig=G.mode+'|'+(bkHealthBarMode()?'bar':'regular')+'|'+F.slice(0,2).map(function(f){return f.cfg.name+f.stance+f.corner;}).join('|');
  if(sig!==hudSig){hudSig=sig;$('hudL').innerHTML=hudSide(F[0],'L');$('hudR').innerHTML=hudSide(F[1],'R');lastHud='';}
- var key=F.map(function(f){return Math.round(f.stam)+','+Math.round(f.heat||0)+','+f.score+','+f.adv+','+(f.rocked>0)+','+f.knockdowns+','+(f.yellow||0)+','+Math.round(f.dmgHead/2)+','+Math.round(f.dmgBody/2)+','+Math.round(f.dmgLeg/2)+','+Math.round((f.dmgArm||0)/2)+','+Math.ceil(f.down*2);}).join('|')
+ var key=F.map(function(f){return Math.round(f.stam)+','+Math.round(f.heat||0)+','+f.score+','+f.adv+','+(f.rocked>0)+','+f.knockdowns+','+(f.yellow||0)+','+Math.round(f.dmgHead/2)+','+Math.round(f.dmgBody/2)+','+Math.round(f.dmgLeg/2)+','+Math.round((f.dmgArm||0)/2)+','+Math.ceil(f.down*2)+','+Math.round(f.hp||0);}).join('|')
   +G.period+Math.ceil(G.clock)+G.pos+G.gpos+(G.top?G.top.idx:-1);
  if(key===lastHud)return;lastHud=key;
  ['L','R'].forEach(function(side,i){
@@ -7437,6 +7711,11 @@ function updateHUD(){
    bar.className='stamBar'+(f.stam<14?' crit':f.stam<30?' low':'');}
   var pct=$('stamPct'+side);if(pct)pct.textContent=Math.round(clamp(f.stam,0,100))+'%';
   var heat=$('heatBar'+side);if(heat)heat.style.width=clamp(f.heat||0,0,100)+'%';
+  var hpB=$('hpBar'+side);
+  if(hpB){var hpPct=clamp((f.hp||0)/Math.max(1,f.hpMax||100)*100,0,100);
+   hpB.style.width=hpPct+'%';hpB.className='hpBar'+(hpPct<25?' low':'');
+   var hpG=$('hpGhost'+side);if(hpG)hpG.style.width=clamp((f.hpGhost!=null?f.hpGhost:f.hp||0)/Math.max(1,f.hpMax||100)*100,0,100)+'%';
+   var hpT=$('hpPct'+side);if(hpT)hpT.textContent=Math.ceil(hpPct)+'%';}
   var sc=$('score'+side);if(sc)sc.textContent=f.score;
   var ss=$('scoreSub'+side);
   if(ss)ss.textContent=G.mode==='bjj'?'ADV '+f.adv:(G.top===f?'TOP':G.bottom===f?'BOTTOM':'');
@@ -7475,7 +7754,9 @@ function buttonLabels(){
  if(G.pos==='sub')return G.sub.att===player?['TIGHTEN!','TIGHTEN!','TIGHTEN!','TIGHTEN!','HOLD','TIGHTEN!']:['ESCAPE!','ESCAPE!','ESCAPE!','ESCAPE!','DEFEND','ESCAPE!'];
  if(G.pos==='pin')return G.pin.att===player?['PIN!','PIN!','PIN!','PIN!','HOLD','PIN!']:['BRIDGE!','BRIDGE!','BRIDGE!','BRIDGE!','DEFEND','BRIDGE!'];
  if(G.pos==='clinch'){
-  if(m==='bk')return['BODY HOOK','UPPERCUT','REAR BODY','BREAK','BLOCK','BREAK'];
+  if(m==='bk'){if(G.envPin&&G.envPin.att===player)return['BODY HOOK','UPPERCUT','REAR BODY',G.envPin.kind==='car'?'HOOD SLAM':'SLAM','BLOCK','RELEASE'];
+   if(G.envPin&&G.envPin.def===player)return['PUNCH OUT','UPPERCUT','PUNCH OUT','ESCAPE','BLOCK','ESCAPE'];
+   return['BODY HOOK','UPPERCUT','REAR BODY','BREAK','BLOCK','BREAK'];}
   if(m==='mt')return['KNEE','ELBOW','DUMP','TRANSITION','BLOCK','BREAK'];
   if(m==='mma'&&rulesetOf().piledriver)return['KNEE',rulesetOf().headbutt?'HEADBUTT':'ELBOW','PILEDRIVER / TD','TRANSITION','BLOCK','BREAK'];
   if(m==='mma')return['KNEE','ELBOW','TRIP / TD','TRANSITION','BLOCK','BREAK'];
@@ -7667,6 +7948,7 @@ var MOVES={
  sigcheckhook:{dur:0.52,hitAt:0.52,range:1.65,dmg:11,zone:'head',stam:6,label:'CHECK HOOK',heavy:true,cat:'punch',tech:true},
  sigjumpelbow:{dur:0.62,hitAt:0.56,range:1.9,dmg:12,zone:'head',stam:7,label:'JUMPING ELBOW',heavy:true,cut:true,cat:'elbow',tech:true},
  sigslam:{dur:0.8,hitAt:0.6,range:2.0,stam:8,label:'DOUBLE-LEG SLAM'},
+ envslam:{dur:0.82,hitAt:0.62,range:1.6,dmg:13,zone:'body',stam:8,label:'ENVIRONMENT SLAM',heavy:true,cut:true,cat:'punch'},
  sigflytri:{dur:0.7,hitAt:0.6,range:1.8,stam:7,label:'FLYING TRIANGLE'}
 };
 function moveCat(name){var mv=MOVES[name];if(!mv)return 'grapple';if(mv.cat)return mv.cat;
@@ -7775,6 +8057,7 @@ var COMBAT={
   if(def.stam<25)v*=1.3;                        /* gassed fighters get hurt */
   else if(def.stam<45)v*=1.14;
   if(ctx.pos==='ground'&&def.down>0)v*=1.35;    /* GnP on a downed man */
+  if(def.envPinned)v*=1.28;                     /* pinned: nowhere to roll with it */
   if(att.pivotT>0)v*=1.18;                      /* angle off the pivot */
   if(att.stance&&def.stance&&att.stance!==def.stance&&(MOVES[name]||{}).heavy)v*=1.08;
   return clamp(v,1,4);
@@ -7991,8 +8274,12 @@ var COMBAT={
  }
 };
 
-var BOXING_PUNCHES={jab:1,cross:1,hook:1,leadhook:1,rearhook:1,leadupper:1,rearupper:1,overhand:1,bodyjab:1,bodycross:1,leadbodyhook:1,rearbodyhook:1,spinbackfist:1,sigblitzhook:1,sigcheckhook:1};
+var BOXING_PUNCHES={jab:1,cross:1,hook:1,leadhook:1,rearhook:1,leadupper:1,rearupper:1,overhand:1,bodyjab:1,bodycross:1,leadbodyhook:1,rearbodyhook:1,spinbackfist:1,sigblitzhook:1,sigcheckhook:1,envslam:1};
 function isBoxing(){return G.mode==='bk';}
+function bkHealthChoice(){return (typeof SETTINGS!=='undefined'&&SETTINGS.bkHealth==='bar')?'bar':'regular';}
+function bkHealthBarMode(){return G.mode==='bk'&&(G.bkHealth?G.bkHealth==='bar':bkHealthChoice()==='bar');}
+function fighterHpMax(cfg){var st=cfg.stats||{};
+ return Math.round(clamp(100+((st.CHN||80)-80)*0.9+((st.STM||80)-80)*0.35+((parseInt(cfg.wt)||170)-170)*0.04,82,128));}
 function startMove(f,name,data){
  var mv=MOVES[name];if(!mv)return false;
  if(mv.dmg&&!MODES[G.mode].strikes)return false; /* mode legality, all paths */
@@ -8001,6 +8288,7 @@ function startMove(f,name,data){
  var durScale=mv.dmg?0.86:0.92; /* snappier startup/recovery, combos flow */
  f.action={name:name,t:0,dur:mv.dur/spd*durScale,hitAt:mv.hitAt,hitDone:false,data:data||{},
   cancelAt:mv.dmg?(mv.heavy?0.66:0.5):0.76};
+ if(f.envPinning&&mv.dmg&&name!=='envslam'){f.action.dur*=0.74;f.action.cancelAt=0.42;} /* flurry on the car */
  if(f.idx<2)G.idleT[f.idx]=0;
  f.blocking=false;
  COMBAT.spend(f,name); /* stamina floor by strike family */
@@ -8049,6 +8337,11 @@ function envInteract(def,att){
     announce('INTO THE CRATES!','ENVIRONMENT DAMAGE','#ffd27a',950);thud(65,0.38,0.35);crowdPop();rumble(0.85,0.5,260);
     burst(new THREE.Vector3(def.pos.x,1,def.pos.z),14,2,1.6);return;}}
  }
+ if(envInteractive()&&def.fenceT<=0){
+  var rEnv=Math.sqrt(def.pos.x*def.pos.x+def.pos.z*def.pos.z);
+  if(rEnv>ARENA.radius-0.45){def.fenceT=0.9;def.dmgBody+=0.8;def.hurt=Math.max(def.hurt,0.32);
+   envImpactAt(att,def,0.95,{});stampWear(def.pos.x,def.pos.z,'sweat',0.5);return;}
+ }
  if((kind==='cage'||kind==='ring'||kind==='hexRing')&&def.fenceT<=0){
   var atEdge=kind==='cage'?Math.sqrt(def.pos.x*def.pos.x+def.pos.z*def.pos.z)>ARENA.radius-0.35
    :kind==='hexRing'?Math.sqrt(def.pos.x*def.pos.x+def.pos.z*def.pos.z)>ARENA.apothem-0.15
@@ -8077,7 +8370,7 @@ function knockdown(att,def,how,level){
  def.rocked=0;def.action=null;
  G.slowmo=0.55;G.camPunch=1;G.shake=Math.min(0.22,G.shake+0.14);
  announce('KNOCKDOWN!',isBoxing()?def.cfg.name+' IS DOWN — REF COUNTS, NEUTRAL CORNER':def.cfg.name+(level===1?' IS DOWN — POPS BACK UP':level===2?' IS DOWN — GUARD UP ON THE CANVAS':' IS DOWN BAD — FINISH WINDOW OPEN'),'#ff8a7a',1600);
- if(isBoxing()&&def.knockdowns-(G.roundKD0?G.roundKD0[def.idx]:0)>=3){endFight(att,'TKO — THREE KNOCKDOWNS');return;}
+ if(isBoxing()&&!bkHealthBarMode()&&def.knockdowns-(G.roundKD0?G.roundKD0[def.idx]:0)>=3){endFight(att,'TKO — THREE KNOCKDOWNS');return;}
  crowdPop();thud(55,0.45,0.5);
  burst(new THREE.Vector3(def.pos.x,1.4,def.pos.z),22,2.6,2);
  if(G.pos==='clinch')breakClinch(att,true);
@@ -8196,14 +8489,24 @@ function applyStrike(att,def,name){
    dmg*=through;
    def.stam=clamp(def.stam-3.2,0,COMBAT.cap(def));
   strikeSound(mv.zone,false,true);
-  pushBack(def,att,0.16);
+  if(def.envPinned&&G.envPin){G.envPin.flurry++;G.envPin.escape=Math.max(0,G.envPin.escape-4);
+   envImpactAt(att,def,mv.heavy?0.85:0.55,{});}
+  else pushBack(def,att,0.16);
  }else{
   def.hurt=0.38;def.combo=0;
   if(def.action&&Math.random()<0.55)def.action=null; /* interrupted */
   strikeSound(mv.zone,mv.heavy,false);if(counter)crowdGasp();
   if(mv.heavy){rumble(0.55,0.35,150);G.hitstop=Math.max(G.hitstop,0.034);G.shake=Math.min(0.18,G.shake+0.08);G.camPunch=Math.max(G.camPunch,0.6);}
-  pushBack(def,att,mv.push||(mv.heavy?0.34:0.18));
-  envInteract(def,att);
+  if(def.envPinned&&G.envPin){
+   G.envPin.flurry++;G.envPin.escape=Math.max(0,G.envPin.escape-(mv.heavy?11:7));
+   G.clinch.inactive=0;G.clinch.control=clamp(G.clinch.control+(att.idx===0?5:-5),-100,100);
+   if(name==='envslam'){
+    envImpactAt(att,def,1.65,{slam:true,surface:G.envPin.slams%2?'roof':'hood'});
+    G.shake=Math.min(0.24,G.shake+0.13);G.hitstop=Math.max(G.hitstop,0.055);G.camPunch=1;
+    burst(new THREE.Vector3(def.pos.x,1.15,def.pos.z),26,3,2.2);slamSound();
+    G.promptFlash={txt:G.envPin.kind==='car'?(G.envPin.slams%2?'ROOF SLAM!':'HOOD SLAM!'):'SLAMMED INTO THE '+(G.envPin.kind==='parapet'?'PARAPET':'STOREFRONT')+'!',t:1.2};
+   }else envImpactAt(att,def,mv.heavy?1.05:0.68,{});
+  }else{pushBack(def,att,mv.push||(mv.heavy?0.34:0.18));envInteract(def,att);}
   if(att.combo>=3){announce(att.combo+' HIT COMBO!',mv.label,att.idx===0?'#ffe27a':'#ff8a7a',800);crowdPop();}
   else if(counter)announce('COUNTER '+mv.label+'!','',att.idx===0?'#ffe27a':'#ff8a7a',800);
 
@@ -8215,6 +8518,22 @@ function applyStrike(att,def,name){
  ev.dmg=dmg;
  var outcome={level:0,rocked:false};
  if(!parried)outcome=COMBAT.register(att,def,name,ev,{blocked:blocked,pos:G.pos});
+ if(bkHealthBarMode()&&!parried){
+  /* Def Jam / MK / Supremacy model: visible bar is the finish line.
+     EA stun/chin still drive rocks/knockdowns, but no flash KO —
+     the bar must empty. Blocked shots chip it. */
+  var hpBefore=def.hp;
+  def.hp=clamp(def.hp-dmg*0.62,0,def.hpMax);
+  setTimeout(function(){def.hpGhost=def.hp;updateHUD();},450);
+  if(def.hp<=0)outcome={level:4,rocked:false};
+  else{
+   if(outcome.level>=4)outcome.level=3; /* survived: bar not empty */
+   var pctB=hpBefore/def.hpMax*100,pctA=def.hp/def.hpMax*100;
+   [70,45,22].forEach(function(th){
+    if(pctB>th&&pctA<=th&&def.down<=0&&!blocked)
+     outcome.level=Math.max(outcome.level,mv.heavy||att.combo>=3?2:1);});
+  }
+ }
  if(mv.zone==='head'&&(def.cut||0)>22&&Math.random()<0.5)
   stampWear(def.pos.x,def.pos.z,'blood',clamp(def.cut/90,0.3,1));
  G.roundDmg[att.idx]+=dmg;
@@ -8224,7 +8543,15 @@ function applyStrike(att,def,name){
   var cc=COMBAT.ensure(def);
   if(G.pos==='ground'||def.down>0)cc.unanswered++;else cc.unanswered=0;
   if(outcome.level>=4){doKO(att,def,mv.zone==='body'?'TKO — BODY SHOT':'KNOCKOUT');return;}
-  if(outcome.level>=1&&def.down<=0){
+  if(outcome.level>=1&&outcome.level<3&&def.envPinned&&G.envPin){
+   /* slumps on the car instead of falling: flurry continues, but
+      he is closer to spinning out and the next big one drops him */
+   def.rocked=Math.max(def.rocked,2.0);def.action=null;
+   G.envPin.escape=clamp(G.envPin.escape+16,0,100);
+   G.promptFlash={txt:'HE SLUMPS ON THE '+(G.envPin.kind==='car'?'CAR':'WALL')+' — FINISH OR HE SPINS OUT',t:1.1};
+   crowdPop();
+  }
+  else if(outcome.level>=1&&def.down<=0){
    knockdown(att,def,null,outcome.level);
    if(mv.zone==='body')announce('BODY SHOT — HE CRUMBLES!','LIVER SHOT','#ff8a7a',1400);
    if(mv.zone==='leg')announce('LEG GIVES OUT!','CHOPPED DOWN','#ff8a7a',1200);
@@ -8234,6 +8561,9 @@ function applyStrike(att,def,name){
    announce(def.idx===0?'YOU ARE STUNNED!':'HE IS STUNNED!','GUARD DOWN — FINISH OR SURVIVE','#ff5a4e',1300);crowdPop();}
   if(def.down>0&&mv.heavy)def.down=Math.max(def.down,cc.kdLevel>=3?1.6:1.1);
  }
+ if(name==='envslam'&&G.envPin&&G.envPin.att===att&&def.down<=0&&!def.ko){
+  def.hurt=Math.max(def.hurt,0.65);endEnvPin('slam');
+  G.clinch.control=clamp(G.clinch.control+(att.idx===0?18:-18),-100,100);}
  updateHUD();
 }
 
@@ -8255,6 +8585,7 @@ function enterClinch(initiator,type){
  thud(100,0.22,0.18);refreshButtons();updateHUD();
 }
 function breakClinch(f,silent){G.refSepT=1.1;
+ if(G.envPin)clearEnvPin();
  if(G.pos!=='clinch')return;G.pos='neutral';G.clinchPair=null;
  var d=foe(f);pushBack(f,d,0.55);pushBack(d,f,0.3);
 
@@ -8269,6 +8600,7 @@ function enterGround(top,bottom,gpos,label){
  refreshButtons();updateHUD();
 }
 function standReset(msg,spread){G.refSepT=1.1;
+ if(G.envPin)clearEnvPin();
  G.pos='neutral';G.top=G.bottom=null;G.nearFall={att:null,t:0,awarded:0};
  F.forEach(function(f){f.action=null;f.vel.x=f.vel.z=0;});
  var s=spread||0.85,dx=F[1].pos.x-F[0].pos.x,dz=F[1].pos.z-F[0].pos.z,l=Math.sqrt(dx*dx+dz*dz)||1;
@@ -8723,6 +9055,8 @@ function grappleStick(f,dir,lt,denyHeld){
  /* defender: R2/block held + flick = deny (player); AI handled by roll */
  if(G.trans&&G.trans.def===f){if(denyHeld)grappleDeny(f,dir);return;}
  if(G.pos==='clinch'){
+  if(G.envPin&&G.envPin.att===f){if(dir==='down'&&!lt)endEnvPin('ref');else envSlamAttempt(f);return;}
+  if(G.envPin&&G.envPin.def===f){envPinEscapeAttempt(f,true);return;}
   if(lt)grappleAttempt(f,dir,'takedown');
   else if(dir==='up')grappleAttempt(f,dir,'advance');
   else if(dir==='down')grappleAttempt(f,dir,'break');
@@ -8933,6 +9267,7 @@ function pressButton(f,btn){ /* btn 0..3, 'block', 'dodge' */
   return;
  }
  if(btn==='block'){if(G.trans&&G.trans.def===f){grappleDeny(f,G.trans.dir);return;}
+  if(G.envPin&&G.envPin.def===f)envPinEscapeAttempt(f,G.envPin.slamWind>0);
   tryCancel(f,true);if(!f.blocking)f.blockT=0;f.blocking=true;return;}
  if(f.action){
   if(btn==='dodge'&&tryCancel(f,true)){/* fall through to dodge */}
@@ -8941,7 +9276,10 @@ function pressButton(f,btn){ /* btn 0..3, 'block', 'dodge' */
  }
  var d=foe(f),m=G.mode,style=f.cfg.style,dist=distF(f,d);
  if(btn==='dodge'){
-  if(G.pos==='clinch'){if(m==='bk')breakClinch(f);else grappleAttempt(f,'down','break');return;}
+  if(G.pos==='clinch'){
+   if(G.envPin&&G.envPin.def===f){envPinEscapeAttempt(f,true);return;}
+   if(G.envPin&&G.envPin.att===f){endEnvPin('ref');return;}
+   if(m==='bk')breakClinch(f);else grappleAttempt(f,'down','break');return;}
   if(G.pos==='ground'){groundAction(f,2);return;}
   if(ARENA.kind==='pit'&&Math.max(Math.abs(f.pos.x),Math.abs(f.pos.z))>2.35){
    startMove(f,'wallwalk');f.wallBonus=1.4;
@@ -8959,10 +9297,13 @@ function pressButton(f,btn){ /* btn 0..3, 'block', 'dodge' */
  if(G.pos==='clinch'){
   var adv2=f.idx===0?G.clinch.control:-G.clinch.control;
   if(m==='bk'){ /* punch out of the tie, or break — no knees/elbows/TD */
+   if(G.envPin&&G.envPin.att===f&&btn===3){envSlamAttempt(f);return;}
+   if(G.envPin&&G.envPin.def===f&&btn===3){envPinEscapeAttempt(f,true);return;}
    if(btn===0)startMove(f,'leadbodyhook');
    else if(btn===1)startMove(f,'leadupper');
    else if(btn===2)startMove(f,'rearbodyhook');
    else breakClinch(f);
+   if(G.envPin&&G.envPin.def===f)G.envPin.escape=clamp(G.envPin.escape+4,0,100); /* punching out */
   }else if(m==='mt'||m==='mma'){
    var dirty=(m==='mma'&&(G.clinch.type==='collar'||G.clinch.type==='overunder'||G.clinch.type==='dirtyboxing'));
    if(btn===0)startMove(f,dirty?'hook':'knee');
@@ -9101,7 +9442,7 @@ function clampArena(f){
  f.wallY=0;
  if(kind==='cage'||kind==='matFolk'||kind==='matFree'||kind==='matBjj'||kind==='backyard'
    ||kind==='rooftop'||kind==='street'||kind==='parkingLot'){
-  var r=(kind==='matFolk'||kind==='matFree'||kind==='matBjj')?5.0:ARENA.radius;
+  var r=(kind==='matFolk'||kind==='matFree'||kind==='matBjj')?5.0:ARENA.radius+(f.envPinned?0.3:0);
   var l=Math.sqrt(f.pos.x*f.pos.x+f.pos.z*f.pos.z);
   if(l>r){var spd=Math.sqrt(f.vel.x*f.vel.x+f.vel.z*f.vel.z);
    f.pos.x*=r/l;f.pos.z*=r/l;f.vel.x*=0.3;f.vel.z*=0.3;
@@ -9178,6 +9519,7 @@ function aiUpdate(dt,ai){
  if(!MODES[m].strikes)wantRange=1.3;
  if(G.pos==='clinch'&&G.clinchPair&&G.clinchPair.indexOf(ai)>=0){
   ai.moveVec.x=0;ai.moveVec.z=0;
+  if(G.envPin&&(G.envPin.att===ai||G.envPin.def===ai))return; /* updateEnvPin drives pin AI */
   if(ai.aiThink<=0){ai.aiThink=rand(0.85,1.45)/diff.aiAggro;
    var r=Math.random(),adv=-G.clinch.control;
    if(m==='bk'){
@@ -9406,7 +9748,14 @@ function bodyCollision(){
  }
 }
 function grapplePositioning(dt){
- if(G.pos==='clinch'&&G.clinchPair){
+ if(G.pos==='clinch'&&G.envPin){
+  var pin=G.envPin,ux=Math.cos(pin.ang),uz=Math.sin(pin.ang);
+  var rDef=pin.kind==='car'?ARENA.radius+0.23:ARENA.radius-0.16,rAtt=rDef-0.56;
+  pin.def.pos.x=ux*rDef;pin.def.pos.z=uz*rDef;
+  pin.att.pos.x=ux*rAtt;pin.att.pos.z=uz*rAtt;
+  pin.def.vel.x=pin.def.vel.z=0;
+  clampArena(pin.att);clampArena(pin.def);
+ }else if(G.pos==='clinch'&&G.clinchPair){
   var a=G.clinchPair[0],b=G.clinchPair[1];
   /* player movement pushes the pair — drive him to fence/ropes/wall */
   var pushX=F[0].moveVec.x*dt*0.85,pushZ=F[0].moveVec.z*dt*0.85;
@@ -9454,8 +9803,14 @@ function updateMeter(){
     .replace('collar','single collar')
     :({guard:'guard',half:'half guard',side:'side control',mount:'mount',back:'back control',
        kob:'knee on belly',referee:'referee position',parterre:'parterre'}[G.gpos]||G.gpos);
-  lbl.textContent=posName.toUpperCase();
-  if(G.trans&&G.trans.def.idx===0)
+  lbl.textContent=G.envPin?envPinLabel(G.envPin.kind):posName.toUpperCase();
+  if(G.envPin){
+   var pin2=G.envPin;
+   prompt.textContent=pin2.slamWind>0?(pin2.def.idx===0?'DENY THE SLAM — ✕/SPACE OR BLOCK!':'SLAM COMING…')
+    :pin2.att.idx===0?'FLURRY □△○ / JKL • R1/U '+(pin2.kind==='car'?'HOOD SLAM':'SLAM')+' • ESCAPE '+Math.round(pin2.escape)+'%'
+    :'ESCAPE ✕/SPACE + BLOCK + PUNCH OUT • ESCAPE '+Math.round(pin2.escape)+'%';
+  }
+  else if(G.trans&&G.trans.def.idx===0)
    prompt.innerHTML='DENY — hold <span class="key">R2 / F</span> + flick <span class="key">'+
      {up:'▲',down:'▼',left:'◀',right:'▶'}[G.trans.dir]+'</span>';
   else if(G.trans)prompt.textContent='…';
@@ -9490,7 +9845,7 @@ function endPeriod(){
  var m=MODES[G.mode];bell();scoreRound();
  /* corner: reserve stamina draw (up to 50% of pool) + cut/region work;
     legs essentially do not recover between rounds */
- F.forEach(function(f){COMBAT.corner(f);});
+ F.forEach(function(f){COMBAT.corner(f);if(bkHealthBarMode()){f.hp=clamp(f.hp+f.hpMax*0.06,0,f.hpMax);f.hpGhost=f.hp;}});
  if(G.period>=effPeriods()){
   var w=decisionWinner();
   endFight(w,G.mode==='bjj'?'DECISION — POINTS':rulesetOf().wholeFight?'DECISION — WHOLE FIGHT':'DECISION');
@@ -9570,7 +9925,7 @@ function fightUpdate(dt,t){
  readPlayerMove();
  F.forEach(function(f){if(f.idx!==0)aiUpdate(dt,f);});
  F.forEach(function(f){updateFighter(f,dt,t);});
- bodyCollision();grapplePositioning(dt);
+ bodyCollision();grapplePositioning(dt);updateEnvPin(dt);
  /* clinch hand-fighting */
  if(G.pos==='clinch'){
   G.clinch.t+=dt;G.clinch.inactive+=dt;
@@ -9684,7 +10039,7 @@ function musicNext(){musicIdx=(musicIdx+1)%TRACKS.length;
  if(musicEl){musicEl.pause();musicEl.removeAttribute('src');}
  announce('♪ '+TRACKS[musicIdx],'imreallysosa','#9ad1ff',1400);musicEnsure();}
 /* ---------------- Settings ---------------- */
-var SETTINGS={rounds:0,camera:'broadcast',volume:0.8,flashKO:true,music:'menu',prideFirst:'full'};
+var SETTINGS={rounds:0,camera:'broadcast',volume:0.8,flashKO:true,music:'menu',prideFirst:'full',bkHealth:'regular'};
 try{Object.assign(SETTINGS,JSON.parse(localStorage.getItem('cl_settings')||'{}'));}catch(e){}
 function saveSettings(){try{localStorage.setItem('cl_settings',JSON.stringify(SETTINGS));}catch(e){}}
 
@@ -10708,9 +11063,17 @@ function showScreen(screen){
    '<div class="modeGrid">'+
    tab.modes.map(function(id,i){var m=MODES[id];
     return '<div class="modeCard" data-i="'+i+'"><div class="ico">'+m.ico+'</div><h3>'+m.name+'</h3><p>'+m.desc+'</p><p style="color:#f5c542;margin-top:6px">'+m.rules+'</p></div>';}).join('')+
-   '</div>'+hint('L1/R1 or Q/E switch tab • '+PADHINT)+'</div>');
+   '</div>'+
+   (tab.id==='bareknuckle'
+    ?'<div class="bkHealthToggle">'+
+     '<button data-bkhealth="regular" class="'+(bkHealthChoice()==='regular'?'on':'')+'">REGULAR<small>EA systems — hidden damage, stun, chin, flash KO</small></button>'+
+     '<button data-bkhealth="bar" class="'+(bkHealthChoice()==='bar'?'on':'')+'">HEALTH BAR<small>Def Jam / MK style — visible bar depletes to KO</small></button></div>'
+    :'')+
+   hint('L1/R1 or Q/E switch tab'+(tab.id==='bareknuckle'?' • ◀ ▶ health model':'')+' • '+PADHINT)+'</div>');
   document.querySelectorAll('#menuRoot [data-tab]').forEach(function(el){
    el.addEventListener('click',function(){audioInit();G.modeTab=el.dataset.tab;G.mode=MODE_TABS.filter(function(t){return t.id===G.modeTab;})[0].modes[0];uiBlip();showScreen('mode');});});
+  document.querySelectorAll('#menuRoot [data-bkhealth]').forEach(function(el){
+   el.addEventListener('click',function(){audioInit();SETTINGS.bkHealth=el.dataset.bkhealth;saveSettings();uiBlip();showScreen('mode');});});
  }
  else if(screen==='creative'){
   G.sel=0;G.menuItems=CREATIVE_ORDER.slice();
@@ -10816,7 +11179,7 @@ function showMoves(style){
   rows[style].map(function(r){return '• '+r;}).join('<br>')+
   '<br><b>Explicit strikes (all modes with striking):</b> □/J jab, △/K cross, ○/L rear kick, LB/Shift+face hooks & uppercuts, RB/G+face body jab/overhand/leg kick/elbow. <b>LB+RB/Shift+G SPIN:</b> back fist, spinning elbow, spinning back kick, wheel kick. <b>LT+RB/O:</b> lead elbow, body cross, body round kick, front kick. <b>LT+LB/N KICKS:</b> switch, hook, crescent, side. <b>R3/I TECH latch:</b> superman, up elbow, question mark, Pele. Block+□/△ body hook/up elbow, duck+○ calf kick, slip+□/△ lead/rear body hook, lean+✕ knee to head. Sprint layers: flying elbow, jumping back kick, tornado, axe. Walking never changes strike type.'+
    '<br><b>Clinch/ground modifiers:</b> clinch LB knee-head/up-elbow/foot-stomp/shoulder, RB body-hook/elbow/knee, SPIN uchi-mata/lateral-drop, TECH fireman/ankle-pick, front-headlock SPIN+△ Darce. Ground top postured GnP punches/elbows L+R, hammerfist, body punch; bottom elbow/upkick + scissor/hip-bump/flower sweeps; submit+modifier = armbar/triangle/kimura/americana/arm-triangle/omoplata/heel-hook by position. Folk/free/BJJ: modifiers = ankle pick/knee tap/uchi mata/lateral drop/fireman + granby — never strikes.'+'<br><b>Grappling:</b> LT/U verb everywhere; LT+□ shot (double/single/high-crotch/ankle pick), LT+○ throws (hip/shoulder/suplex/powerbomb by tie), guillotine counters shots, kimura/leg-lock in BJJ.'+'<br><b>Universal:</b> RT/F block-sprawl • Space/✕ sway (counter window) • Q deny • clinch pummel prompts J/K'+
-   '<br><b>Bare Knuckle Boxing:</b> □/J jab, △/K cross/rear hook, ○/L lead hook (body hook inside), R1/U tie-up. LB hooks/uppercuts, RB body jab/overhand/body cross, LT body-punch layer, SPIN back fist, TECH overhand/uppercuts/check hook. Punches only — no kicks, elbows, knees, takedowns or ground. Clinch: punch out, ref breaks a 3-second lull. 5×2:00, title 7, Settings 12×3:00. 10-count, 3 knockdowns in a round = TKO, cuts/doctor stoppages, 10-point must.'+
+   '<br><b>Bare Knuckle Boxing:</b> □/J jab, △/K cross/rear hook, ○/L lead hook (body hook inside), R1/U tie-up. LB hooks/uppercuts, RB body jab/overhand/body cross, LT body-punch layer, SPIN back fist, TECH overhand/uppercuts/check hook. Punches only — no kicks, elbows, knees, takedowns or ground. Clinch: punch out, ref breaks a 3-second lull. Drive him to the cars/parapet/storefront in the tie-up to PIN him: flurry □△○, R1/U hood slam (deny window for defender), defender escapes with ✕/Space + block + punching out. Cars dent, alarm chirps/flashes, headlights break, mirrors snap, doors swing. 5×2:00, title 7, Settings 12×3:00. 10-count, 3 knockdowns in a round = TKO, cuts/doctor stoppages, 10-point must. Health model (BK tab ◀ ▶ or Settings): REGULAR = EA hidden damage/stun/chin/flash KO; HEALTH BAR = visible Def Jam/MK bar depletes to KO, knockdowns at 70/45/22%, small corner recovery.'+
    '<br><b>Rulesets (MMA, any arena):</b> Unified = grounded head strikes illegal, follow him down. Pride/Vale Tudo/Backyard = vs a downed foe J/□ head stomp, K/△ soccer kick, L/○ flying stomp, U/R1 grounded knee; ground top K/△ knee to head; clinch body-lock/double-under K... trip button = piledriver; bottom guard sweep button = piledriver lift; RB+✕ / G+Space at range = dropkick. Pride: 10-min 1st round option, 🟨 yellow card for stalling, whole-fight judging.'+
   '<br><b>Heat:</b> clean strikes & counters build Heat — full Heat makes your next heavy shot a signature finisher, and full Heat + TECH latch throws your style signature (Striker blitz hook, boxer check hook, karate Pele, MT jumping elbow, Wrestler double-leg slam, BJJ flying triangle).</div>'+
   '<button class="bigBtn" data-i="0">BACK</button>'+hint('◀ ▶ switch style • '+PADHINT)+'</div>');
@@ -10828,6 +11191,7 @@ function showSettings(){
   ['Flash KO',SETTINGS.flashKO?'ON — any clean heavy shot':'OFF — accumulation only'],
   ['Music',SETTINGS.music==='menu'?'Menus only':SETTINGS.music==='fight'?'Menus + in-fight':'Off'],
    ['Pride 1st Round',SETTINGS.prideFirst==='arcade'?'2:00 arcade':'10:00 full (5:00 after)'],
+  ['Bare Knuckle Health',bkHealthChoice()==='bar'?'HEALTH BAR — visible bar depletes to KO':'REGULAR — EA damage/stun/chin, flash KO possible'],
   ['Next Track','♪ '+TRACKS[musicIdx%TRACKS.length]],
   ['Controls remap','Display only this build (see Controls)'],['BACK','']];
  G.menuItems=rows.map(function(r){return r[0];});
@@ -10878,7 +11242,7 @@ function showTape(){
   '<div class="vsScr">'+
   '<div class="vsLogo">CHAOS <span>MMA</span></div>'+
   '<div class="vsSub">'+(G.creative?CREATIVE[G.creative].name:MODES[G.mode].name+(G.mode==='mma'?' • '+rulesetOf().name:''))+
-   ' • '+VENUES[G.venue].name+' • '+(G.titleFight?'TITLE FIGHT — '+effPeriods()+' ROUNDS':DIFFS[G.diff].name)+'</div>'+
+   ' • '+VENUES[G.venue].name+(G.mode==='bk'?' • '+(bkHealthChoice()==='bar'?'HEALTH BAR':'REGULAR'):'')+' • '+(G.titleFight?'TITLE FIGHT — '+effPeriods()+' ROUNDS':DIFFS[G.diff].name)+'</div>'+
   '<div class="vsBadge">VS</div>'+
   '<div class="vsTale">'+tale+'</div>'+
   '<div class="namePlate plateL vsPlate">'+plateHTML(a,'L')+'</div>'+
@@ -10931,6 +11295,7 @@ function startFight(){
  audioInit();
  if(G.creative){G.mode='mma';G.noGloves=(G.creative==='nogolve');G.streak=0;}
  else G.noGloves=G.mode==='bk'||!!rulesetOf().noGloves; /* bare fists, wraps only */
+ G.bkHealth=G.mode==='bk'?bkHealthChoice():'regular'; /* snapshot: toggle applies next fight */
  G.titleFight=!!(G.career&&G.career.step>=3&&!G.creative);
  G.tourneyFinal=!!(G.tourney&&G.tourney.round>=2&&!G.creative);
  buildArena(G.venue);
@@ -11096,12 +11461,14 @@ function menuKey(k){
  if(k==='arrowup'||k==='w'){G.sel=(G.sel-cols+n)%n;uiBlip();}
  else if(k==='arrowdown'||k==='s'){G.sel=(G.sel+cols)%n;uiBlip();}
  else if(k==='arrowleft'||k==='a'){
+  if(G.screen==='mode'&&G.modeTab==='bareknuckle'){SETTINGS.bkHealth=bkHealthChoice()==='bar'?'regular':'bar';saveSettings();uiBlip();showScreen('mode');return;}
   if(G.screen==='creator'){cafAdjust(-1);return;}
   if(G.screen==='settings'){settingsAdjust(-1);return;}
   if(G.screen==='moves'){cycleMovesStyle(-1);return;}
   G.sel=(G.sel-1+n)%n;uiBlip();
  }
  else if(k==='arrowright'||k==='d'){
+  if(G.screen==='mode'&&G.modeTab==='bareknuckle'){SETTINGS.bkHealth=bkHealthChoice()==='bar'?'regular':'bar';saveSettings();uiBlip();showScreen('mode');return;}
   if(G.screen==='creator'){cafAdjust(1);return;}
   if(G.screen==='settings'){settingsAdjust(1);return;}
   if(G.screen==='moves'){cycleMovesStyle(1);return;}
@@ -11143,6 +11510,7 @@ function settingsAdjust(dir){
  else if(item==='Music'){var mo=['menu','fight','off'];
   SETTINGS.music=mo[(mo.indexOf(SETTINGS.music)+dir+mo.length)%mo.length];musicEnsure();}
  else if(item==='Pride 1st Round')SETTINGS.prideFirst=SETTINGS.prideFirst==='arcade'?'full':'arcade';
+ else if(item==='Bare Knuckle Health')SETTINGS.bkHealth=bkHealthChoice()==='bar'?'regular':'bar';
  else if(item==='Next Track')musicNext();
  saveSettings();uiBlip();var keep=G.sel;showSettings();G.sel=keep;paintSel();
 }
@@ -11405,7 +11773,7 @@ function frame(now){
    targetRing.scale.setScalar(1+Math.sin(simT*6)*0.08);
   }else targetRing.visible=false;
  }
- updateParticles(sdt);
+ updateParticles(sdt);updateEnvFx(dt);
  updateCast(dt,simT);
   updateCamera(dt,simT);
   updateLightFx(dt,simT);
@@ -11466,6 +11834,25 @@ window.__CL={
  forceSub:function(){this.forceGround('mount',0);startSub(F[0],'ARMBAR');return this.state();},
  setRuleset:function(id){G.ruleset=id;return G.ruleset;},
  grapple:function(dir,lt){grappleStick(F[0],dir,!!lt,false);return this.state();},
+ envPin:function(){var pin=G.envPin;return pin?{kind:pin.kind,att:pin.att.idx,def:pin.def.idx,
+  escape:Math.round(pin.escape),flurry:pin.flurry,slams:pin.slams,slamWind:+pin.slamWind.toFixed(2)}:null;},
+ forceEnvPin:function(attIdx){var att=F[attIdx||0],def=foe(att);
+  var ang=Math.PI/8;def.pos.set(Math.cos(ang)*(ARENA.radius-0.2),0,Math.sin(ang)*(ARENA.radius-0.2));
+  att.pos.set(Math.cos(ang)*(ARENA.radius-0.75),0,Math.sin(ang)*(ARENA.radius-0.75));
+  if(G.pos!=='clinch')enterClinch(att,'dirtyboxing');
+  G.clinch.control=att.idx===0?40:-40;startEnvPin(att,def,true);return this.envPin();},
+ envSlam:function(){if(G.envPin)envSlamAttempt(G.envPin.att);return this.envPin();},
+ envEscape:function(){if(G.envPin)envPinEscapeAttempt(G.envPin.def,true);return this.envPin();},
+ tickEnv:function(dt){updateEnvPin(dt||0.6);updateEnvFx(dt||0.6);return this.envPin();},
+ bkHealth:function(v){if(v){SETTINGS.bkHealth=v==='bar'?'bar':'regular';saveSettings();}
+  return {choice:bkHealthChoice(),active:bkHealthBarMode(),
+   hp:F.map(function(f){return {hp:Math.round(f.hp||0),max:f.hpMax||0};})};},
+ carStates:function(){return (ARENA.envCars||[]).map(function(c){var st=c.userData.env.state;
+  return {impacts:st.impacts,dents:st.dents,hoodDent:+st.hoodDent.toFixed(2),roofDent:+st.roofDent.toFixed(2),
+   alarmCount:st.alarmCount,headlightBroken:st.headlightBroken.slice(),
+   mirrorBroken:st.mirrorBroken.slice(),doorOpen:st.doorOpen.slice()};});},
+ propStates:function(){return (ARENA.envProps||[]).map(function(m){var e=m.userData.env;
+  return {kind:e.kind,impacts:e.state.impacts||0,tipped:!!e.state.tipped};});},
  deny:function(){if(G.trans)grappleDeny(F[0],G.trans.dir);return this.state();},
  aiGrapple:function(dir,lt){grappleStick(F[1],dir,!!lt,false);return this.state();},
  trans:function(){return G.trans?{kind:G.trans.kind,dir:G.trans.dir,att:G.trans.att.idx}:null;},
@@ -11511,12 +11898,12 @@ window.__CL={
     dmgHead:Math.round(f.dmgHead),dmgBody:Math.round(f.dmgBody),dmgLeg:Math.round(f.dmgLeg),dmgArm:Math.round(f.dmgArm||0),
     rocked:f.rocked>0,down:f.down>0,ko:f.ko,eliminated:!!f.eliminated,yellow:f.yellow||0,action:f.action?f.action.name:null,idle:f.cfg.idleType||null,
     stance:f.stance,corner:f.corner||null,emote:f.emote||null,sprinting:!!f.sprinting,momentum:+(f.momentum||0).toFixed(2),
-    headMove:f.headT>0?f.headMove:null,buffered:!!f.buffer,cut:Math.round(f.cut||0),stam:Math.round(f.stam),
+    headMove:f.headT>0?f.headMove:null,buffered:!!f.buffer,cut:Math.round(f.cut||0),hp:Math.round(f.hp||0),hpMax:f.hpMax||0,stam:Math.round(f.stam),
     stamCap:Math.round(COMBAT.cap(f)),reserve:Math.round(COMBAT.ensure(f).reserve),
     chin:Math.round(COMBAT.ensure(f).chin),kdLevel:COMBAT.ensure(f).kdLevel||0,
     stunHead:+COMBAT.ensure(f).stun.head.toFixed(1),injury:COMBAT.ensure(f).injury,
     x:+f.pos.x.toFixed(2),z:+f.pos.z.toFixed(2),wallY:+(f.wallY||0).toFixed(2)};}),
-   clinch:{type:G.clinch.type,control:Math.round(G.clinch.control)},
+   clinch:{type:G.clinch.type,control:Math.round(G.clinch.control)},envPin:this.envPin?this.envPin():null,bkHealth:G.bkHealth||'regular',bkHealthBar:bkHealthBarMode(),
    sub:{type:G.sub.type,prog:Math.round(G.sub.prog)}};
  }
 };
