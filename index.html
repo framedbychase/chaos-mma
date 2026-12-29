@@ -7458,6 +7458,315 @@ function signatureMove(f){var arch=f.cfg.idleType||'';
  if(f.cfg.style==='Wrestler')return 'sigslam';
  if(f.cfg.style==='BJJ')return 'sigflytri';
  return 'sigblitzhook';}
+
+/* ================================================================
+   COMBAT ARCHITECTURE (EA UFC 3-6 model, per Dlow's research doc)
+   Separate systems, animation only presents results:
+     DamageEngine   base x power x contact x vulnerability x stamina
+     HealthSystem   long-term region damage (head/body/leg/arm)
+     StunSystem     hidden short-term meter per region, decays fast;
+                    combos in succession trigger health events
+     ChinSystem     hidden chin meter, degrades every rock/knockdown
+     StaminaSystem  short-term bar + long-term cap/fatigue + reserve
+                    pool (draw up to 50% between rounds), per-strike
+                    stamina floors, miss/evaded strikes cost extra
+     InjurySystem   eye/nose/leg/arm/body consequences
+     OutcomeSystem  4 knockdown levels: 1 active, 2 alert (defensive
+                    ground), 3 vulnerable (GnP finish window), 4 KO
+   Vulnerability can stack (counter into sprint/taunt/rocked/low
+   stamina) toward EA's documented high multipliers, capped at 4x
+   for pacing. Pacing target (5-round fights): ~15% early (first
+   2:00), 30% mid (to end of R2), 25% late (R3-R5), 30% decision.
+   Verify with __CL.combatSim(2000).
+   ================================================================ */
+var COMBAT={
+ attrs:function(f){
+  var s=f.cfg.stats,style=f.cfg.style;
+  return {
+   punchPower:s.STR+(style==='Striker'?4:0),
+   kickPower:s.STR+(style==='Muay Thai'?6:style==='Striker'?2:-2),
+   elbowKneePower:s.STR+(style==='Muay Thai'?5:0),
+   chin:s.CHN,cardio:s.STM,
+   recovery:Math.round((s.STM+s.CHN)/2),
+   headMovement:Math.round(s.SPD*0.75+s.CHN*0.25),
+   speed:s.SPD,
+   accuracy:Math.round(s.SPD*0.6+s.STR*0.4),
+   blocking:Math.round(s.CHN*0.55+s.STM*0.45),
+   grappling:s.GRP,submissions:s.SUB};
+ },
+ ensure:function(f){
+  if(f.combat)return f.combat;
+  var a=COMBAT.attrs(f);
+  f.combat={
+   stun:{head:0,body:0,leg:0,arm:0},          /* hidden short-term */
+   shortDmg:{head:0,body:0,leg:0,arm:0},      /* recent damage, decays */
+   chin:52+a.chin*0.58,                        /* hidden chin meter ~95-107 */
+   chinMax:52+a.chin*0.58,
+   fatigue:0,                                  /* long-term stamina loss */
+   reserve:40+a.cardio*0.7,                    /* between-round pool */
+   reserveMax:40+a.cardio*0.7,
+   injury:{eye:0,nose:0,leg:0,arm:0,body:0},
+   kdLevel:0,rocks:0,unanswered:0,eventCd:0,healthEvents:0};
+  return f.combat;
+ },
+ cap:function(f){ /* long-term stamina ceiling */
+  var c=COMBAT.ensure(f);
+  return clamp(100-c.fatigue-f.dmgBody*0.1-f.dmgHead*0.035,42,100);
+ },
+ floor:function(f,name){ /* EA stamina floors by strike family */
+  var mv=MOVES[name]||{},cat=moveCat(name),base;
+  if(name==='jab'||name==='bodyjab')base=58;
+  else if(name==='cross'||name==='bodycross')base=48;
+  else if(/hook|upper|overhand/.test(name))base=36;
+  else if(cat==='elbow'||cat==='knee')base=30;
+  else if(cat==='kick')base=28;
+  else if(cat==='ground')base=34;
+  else if(!mv.dmg)base=22;                    /* grappling */
+  else base=40;
+  if(mv.spin||mv.tech)base=Math.min(base,16); /* exotic strikes drain deep */
+  return base*COMBAT.cap(f)/100;              /* floors sink as cap sinks */
+ },
+ spend:function(f,name){ /* throw cost, cannot drain below the floor */
+  var mv=MOVES[name]||{},a=COMBAT.attrs(f),c=COMBAT.ensure(f);
+  var cost=(mv.stam||3)*(1.28-a.cardio/190);
+  var fl=COMBAT.floor(f,name);
+  if(f.stam>fl)f.stam=Math.max(fl,f.stam-cost);
+  else c.fatigue=clamp(c.fatigue+cost*0.16,0,46); /* throwing on empty taxes the cap */
+  f.stam=clamp(f.stam,0,COMBAT.cap(f));
+ },
+ missCost:function(f,name,evaded){ /* whiffs cost more, evaded most */
+  var mv=MOVES[name]||{},c=COMBAT.ensure(f);
+  var extra=(mv.stam||3)*(evaded?0.85:0.45);
+  f.stam=clamp(f.stam-extra,4,COMBAT.cap(f));  /* bypasses the floor */
+  c.fatigue=clamp(c.fatigue+extra*0.1,0,46);
+ },
+ vulnerability:function(att,def,name,ctx){
+  var v=1;
+  if(ctx.counter)v*=1.55;                       /* caught mid-startup */
+  if(def.rocked>0)v*=1.45;
+  if(def.sprinting||def.charge)v*=1.6;          /* ran into it */
+  if(def.emote&&def.emoteT>0)v*=1.5;            /* caught taunting */
+  if(def.feintT>0&&ctx.counter)v*=1.15;
+  if(ctx.movingInto)v*=1.25;
+  if(def.stam<25)v*=1.3;                        /* gassed fighters get hurt */
+  else if(def.stam<45)v*=1.14;
+  if(ctx.pos==='ground'&&def.down>0)v*=1.35;    /* GnP on a downed man */
+  if(att.pivotT>0)v*=1.18;                      /* angle off the pivot */
+  if(att.stance&&def.stance&&att.stance!==def.stance&&(MOVES[name]||{}).heavy)v*=1.08;
+  return clamp(v,1,4);
+ },
+ evaluate:function(att,def,name,ctx){ /* DamageEngine: pure, no presentation */
+  ctx=ctx||{};
+  var mv=MOVES[name],rng=ctx.rng||Math.random;
+  var aa=COMBAT.attrs(att),da=COMBAT.attrs(def),cat=moveCat(name);
+  var power=cat==='kick'?aa.kickPower:(cat==='elbow'||cat==='knee')?aa.elbowKneePower:aa.punchPower;
+  var powerMul=(0.7+power/185)*(att.powMul||1);
+  if(att.idx===1&&ctx.aiDmg!=null)powerMul*=ctx.aiDmg;
+  var stamMul=0.52+0.48*clamp(att.stam/Math.max(1,COMBAT.cap(att)),0,1);
+  var contact=ctx.contact!=null?ctx.contact:(0.82+aa.accuracy/620)*(0.9+rng()*0.22);
+  var vuln=COMBAT.vulnerability(att,def,name,ctx);
+  var posScale=ctx.pos==='ground'?0.34:ctx.pos==='clinch'?0.38:0.42;
+  var durability=0.8+da.chin/430;               /* chin absorbs, never invincible */
+  var dmg=mv.dmg*powerMul*stamMul*contact*vuln*posScale/durability;
+  if(ctx.noGloves)dmg*=1.22;
+  if(ctx.chargeMom)dmg*=1+ctx.chargeMom*0.5;
+  if(ctx.heatSig)dmg*=1.15;
+  if(ctx.graze)dmg*=0.45;
+  return {dmg:dmg,vuln:vuln,contact:contact,powerMul:powerMul,stamMul:stamMul,zone:mv.zone};
+ },
+ stunThreshold:function(def,zone){
+  var c=COMBAT.ensure(def),a=COMBAT.attrs(def);
+  var base=zone==='head'?19:zone==='body'?24:zone==='leg'?20:34;
+  var long=zone==='head'?def.dmgHead:zone==='body'?def.dmgBody:zone==='leg'?def.dmgLeg:(def.dmgArm||0);
+  var chinFactor=zone==='head'?c.chin/c.chinMax:1;
+  return base*chinFactor*(1-clamp(long/340,0,0.45))*(0.82+a.recovery/420)
+   *(def.stam<25?0.82:def.stam<45?0.92:1);
+ },
+ register:function(att,def,name,ev,ctx){ /* Health+Stun+Injury+Outcome */
+  ctx=ctx||{};
+  var mv=MOVES[name],c=COMBAT.ensure(def),zone=ev.zone,dmg=ev.dmg;
+  if(ctx.blocked){ /* arms take it; injury feeds blocking/power loss */
+   def.dmgArm=(def.dmgArm||0)+0.8+mv.dmg*0.16;
+   c.stun.arm+=dmg*0.5;c.shortDmg.arm+=dmg;
+  }else if(zone==='head'){def.dmgHead+=dmg;c.shortDmg.head+=dmg;
+   if(mv.cut||(ctx.rng||Math.random)()<0.1)def.cut=(def.cut||0)+dmg*0.4;
+  }else if(zone==='body'){def.dmgBody+=dmg;c.shortDmg.body+=dmg;
+   def.stam=clamp(def.stam-dmg*0.85,0,COMBAT.cap(def));
+   c.fatigue=clamp(c.fatigue+dmg*0.14,0,46);    /* body work steals late rounds */
+  }else{def.dmgLeg+=dmg;c.shortDmg.leg+=dmg;}
+  if(!ctx.blocked){
+   var stunAdd=dmg*(mv.heavy?1.9:1.0)*(zone==='head'?1:0.9);
+   c.stun[zone]+=stunAdd;
+  }
+  COMBAT.updateInjury(def);
+  if(ctx.blocked)return {level:0,rocked:false};
+  var ratio=c.stun[zone]/COMBAT.stunThreshold(def,zone);
+  var long=zone==='head'?def.dmgHead:zone==='body'?def.dmgBody:def.dmgLeg;
+  var severity=ratio+dmg/22+long/380+(c.chinMax-c.chin)/200;
+  var level=0,rocked=false;
+  if(c.eventCd>0&&long<(zone==='head'?262:285))return {level:0,rocked:false,ratio:ratio};
+  if(zone==='head'){
+   if(long>=262||severity>=2.4&&mv.heavy)level=4;
+   else if(ev.vuln>=2.4&&mv.heavy&&dmg>=9.5&&(ctx.rng||Math.random)()<0.22)level=4; /* true flash KO */
+   else if(ratio>=1.38)level=3;
+   else if(ratio>=1.14)level=2;
+   else if(ratio>=0.94)level=1;
+   else if(ratio>=0.7)rocked=true;
+   if(ctx.pos==='ground'&&c.unanswered>=6&&ratio>=0.8)level=Math.max(level,4); /* ref saves him */
+  }else if(zone==='body'){
+   if(long>=270||severity>=2.4&&mv.heavy)level=4;
+   else if(ratio>=1.3)level=3;
+   else if(ratio>=1.05)level=2;
+   else if(ratio>=0.88)level=1;
+   else if(ratio>=0.68)rocked=true;
+  }else if(zone==='leg'){
+   if(ratio>=1.25)level=2;
+   else if(ratio>=0.95)level=1;
+  }
+  if(level>0||rocked){ /* chin meter degrades with every health event */
+   c.healthEvents++;
+   if(zone==='head')c.chin=Math.max(18,c.chin-(rocked&&!level?4:level===1?6:level===2?8:level===3?11:16));
+   c.stun[zone]*=level>=3?0.25:0.45;           /* event spends the stun meter */
+   c.eventCd=5;
+  }
+  return {level:level,rocked:rocked,ratio:ratio,severity:severity};
+ },
+ updateInjury:function(f){
+  var c=COMBAT.ensure(f);
+  c.injury.eye=clamp(((f.cut||0)-16)/75+f.dmgHead/300,0,1);
+  c.injury.nose=clamp(f.dmgHead/240,0,1);
+  c.injury.leg=clamp(f.dmgLeg/145,0,1);
+  c.injury.arm=clamp((f.dmgArm||0)/85,0,1);
+  c.injury.body=clamp(f.dmgBody/230,0,1);
+ },
+ tick:function(f,dt){ /* decay + regen; called from updateFighter */
+  var c=COMBAT.ensure(f),a=COMBAT.attrs(f);
+  c.eventCd=Math.max(0,(c.eventCd||0)-dt);
+  var rec=0.75+a.recovery/160;
+  c.stun.head*=Math.exp(-dt*0.34*rec);          /* head stun clears fastest */
+  c.stun.body*=Math.exp(-dt*0.2*rec);
+  c.stun.leg*=Math.exp(-dt*0.13*rec);
+  c.stun.arm*=Math.exp(-dt*0.22*rec);
+  c.shortDmg.head*=Math.exp(-dt*0.3*rec);
+  c.shortDmg.body*=Math.exp(-dt*0.16*rec);
+  c.shortDmg.leg*=Math.exp(-dt*0.08*rec);
+  c.shortDmg.arm*=Math.exp(-dt*0.18*rec);
+  /* short-term stamina regens toward the long-term cap; nose/body
+     damage and low cardio slow it. Legs do not regenerate. */
+  var cap=COMBAT.cap(f);
+  if(f.stam<cap){
+   var rate=(2.1+a.cardio/17)*(1-c.injury.nose*0.4)*(1-c.injury.body*0.35);
+   if(f.action)rate*=0.35;
+   f.stam=Math.min(cap,f.stam+dt*rate);
+  }else f.stam=cap;
+  if(G.phase==='fight'&&f.rocked<=0&&f.down<=0){
+   f.dmgHead=Math.max(0,f.dmgHead-dt*0.14*rec);   /* head recovers a little */
+   f.dmgBody=Math.max(0,f.dmgBody-dt*0.07*rec);   /* body slower */
+   f.dmgArm=Math.max(0,(f.dmgArm||0)-dt*0.09*rec);
+   /* dmgLeg: no in-fight regeneration (EA UFC 3 model) */
+  }
+  COMBAT.updateInjury(f);
+ },
+ corner:function(f){ /* between rounds: reserve draw + corner work */
+  var c=COMBAT.ensure(f);
+  var draw=Math.min(c.reserve*0.5,Math.max(0,COMBAT.cap(f)-f.stam)+14);
+  c.reserve-=draw;
+  f.stam=clamp(f.stam+draw,0,100);
+  c.fatigue=Math.max(0,c.fatigue-draw*0.22);
+  f.dmgHead*=0.78;f.dmgBody*=0.75;f.dmgArm=(f.dmgArm||0)*0.72;
+  /* legs: corner ice only, damage essentially stays */
+  f.dmgLeg*=0.97;
+  c.stun={head:0,body:0,leg:c.stun.leg*0.4,arm:0};
+  c.shortDmg={head:0,body:0,leg:c.shortDmg.leg*0.6,arm:0};
+  COMBAT.updateInjury(f);
+ },
+ /* Pacing simulation: synthetic AI-vs-AI 5-round fights through the
+    same Damage/Stun/Chin/Stamina systems. Exchange model calibrated
+    to game pace (attempt, land/block/miss/evade, combo follow-ups,
+    grappling/submission hazard). Returns finish distribution. */
+ simulate:function(n,seed){
+  var s=seed||1234567;
+  function rng(){s|=0;s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}
+  function mkFighter(i){
+   var styles=['Striker','Muay Thai','Wrestler','BJJ','Balanced'];
+   var st=styles[Math.floor(rng()*styles.length)];
+   var base={Striker:[86,88,62,54,76,82],'Muay Thai':[83,85,74,50,87,92],
+    Wrestler:[88,72,92,64,88,85],BJJ:[73,80,85,94,77,89],Balanced:[81,82,78,72,84,86]}[st];
+   function j(v){return clamp(v+(rng()*14-7),50,97);}
+   return {idx:i,team:i,cfg:{style:st,stats:{STR:j(base[0]),SPD:j(base[1]),GRP:j(base[2]),
+     SUB:j(base[3]),CHN:j(base[4]),STM:j(base[5])}},
+    dmgHead:0,dmgBody:0,dmgLeg:0,dmgArm:0,stam:100,cut:0,rocked:0,down:0,
+    knockdowns:0,powMul:0.86+rng()*0.42,stance:'orthodox',combat:null};
+  }
+  var MIX=[['jab',0.24],['cross',0.2],['leadhook',0.1],['legkick',0.12],
+   ['bodycross',0.08],['roundkick',0.06],['rearupper',0.05],['overhand',0.04],
+   ['teep',0.05],['knee',0.03],['elbow',0.03]];
+  function pickMove(){var r=rng(),acc=0;
+   for(var i=0;i<MIX.length;i++){acc+=MIX[i][1];if(r<acc)return MIX[i][0];}return 'jab';}
+  var out={early:0,mid:0,late:0,decision:0,ko:0,sub:0,total:n};
+  for(var fight=0;fight<n;fight++){
+   var A=mkFighter(0),B=mkFighter(1),done=null,blitz=rng()<0.65?Math.floor(rng()*2):-1;
+   for(var round=1;round<=5&&!done;round++){
+    for(var t=0;t<300&&!done;t+=4){ /* 4s exchange ticks */
+     [A,B].forEach(function(f){COMBAT.tick(f,4);f.rocked=Math.max(0,f.rocked-4);});
+     for(var side=0;side<2&&!done;side++){
+      var att=side?A:B,def=side?B:A;
+      var rate=(0.52+(att.cfg.stats.SPD-80)/220-(att.stam<30?0.14:0))*[1.3,1.0,0.8,0.66,0.58][round-1]
+       *(round===1&&t<120&&side===blitz?2.1:1);
+      if(rng()>rate)continue;
+      /* grappling/submission hazard, style-driven */
+      if(rng()<(0.005+(att.cfg.stats.SUB-70)/6000)*(round===1&&t<120?2.2:1)){
+       if(rng()<0.09+(att.cfg.stats.SUB-def.cfg.stats.GRP)/350){
+        done={round:round,t:t,how:'sub'};break;}
+       att.stam=clamp(att.stam-6,0,100);continue;
+      }
+      var combo=1;
+      while(combo>0&&!done){
+       combo--;
+       var name=pickMove();
+       COMBAT.spend(att,name);
+       var roll=rng();
+       var landP=0.46+(COMBAT.attrs(att).accuracy-COMBAT.attrs(def).headMovement)/420
+        -(def.combat?def.combat.injury.eye*0.05:0);
+       if(roll<landP){ /* clean */
+        var counter=rng()<(round===1?0.24:round===2?0.2:0.15);
+        def.sprinting=round===1&&t<120&&rng()<0.18;
+        var ev=COMBAT.evaluate(att,def,name,{rng:rng,counter:counter,pos:'neutral',
+         movingInto:rng()<(round===1&&t<120?0.24:0.12)});
+        def.sprinting=false;
+        var res=COMBAT.register(att,def,name,ev,{rng:rng,pos:'neutral'});
+        if(res.level>=4)done={round:round,t:t,how:'ko'};
+        else if(res.level>=2){def.knockdowns++;def.rocked=3;
+         if(rng()<0.3)combo++;} /* follow-up on a hurt man */
+        else if(res.rocked){def.rocked=2.6;if(rng()<0.45)combo++;}
+        else if(rng()<0.3)combo++; /* combination punching */
+        if(combo>0){COMBAT.tick(def,0.9);COMBAT.tick(att,0.9);}
+       }else if(roll<landP+0.24){ /* blocked */
+        var evb=COMBAT.evaluate(att,def,name,{rng:rng,pos:'neutral'});
+        evb.dmg*=0.09;
+        COMBAT.register(att,def,name,evb,{rng:rng,blocked:true,pos:'neutral'});
+       }else{ /* miss / evaded */
+        COMBAT.missCost(att,name,rng()<0.45);
+       }
+      }
+     }
+    }
+    if(!done&&round<5){COMBAT.corner(A);COMBAT.corner(B);A.rocked=B.rocked=0;}
+   }
+   if(!done)out.decision++;
+   else{
+    if(done.how==='sub')out.sub++;else out.ko++;
+    if(done.round===1&&done.t<120)out.early++;
+    else if(done.round<=2)out.mid++;
+    else out.late++;
+   }
+  }
+  ['early','mid','late','decision','ko','sub'].forEach(function(k){
+   out[k+'Pct']=+(out[k]/n*100).toFixed(1);});
+  return out;
+ }
+};
+
 function startMove(f,name,data){
  var mv=MOVES[name];if(!mv)return false;
  if(mv.dmg&&!MODES[G.mode].strikes)return false; /* mode legality, all paths */
@@ -7467,7 +7776,7 @@ function startMove(f,name,data){
   cancelAt:mv.dmg?(mv.heavy?0.66:0.5):0.76};
  if(f.idx<2)G.idleT[f.idx]=0;
  f.blocking=false;
- f.stam=clamp(f.stam-(mv.stam||3)*(1.15-f.cfg.stats.STM/220),0,100);
+ COMBAT.spend(f,name); /* stamina floor by strike family */
  if(MOVES[name].dmg||name==='shot'||name==='throw')whoosh();
  /* EA step-in: weight travels INTO the strike, feet follow the punch */
  if(mv.dmg&&G.pos==='neutral'&&G.phase==='fight'){
@@ -7524,36 +7833,27 @@ function envInteract(def,att){
  }
 }
 function flashKOCheck(att,def,mv,counter){
- if(!SETTINGS.flashKO&&!G.noGloves)return false;
- if(mv.zone!=='head'||!mv.heavy)return false;
- var chin=def.cfg.stats.CHN;
- /* flash KO still possible any moment, but RARE until real damage is banked:
-    fresh fighter ~0.2% on a clean heavy, counter ~2.7%, earned late ~20%+ */
- var p=0.002
-  +clamp(def.dmgHead-70,0,140)*0.0012
-  +(counter?0.025:0)
-  +(def.rocked>0?0.05:0)
-  +(att.wallBonus>0?0.015:0)+(G.noGloves?0.02:0)+((def.sprinting||def.charge)?0.03:0)
-  +(mv.dmg-6.5)*0.002
-  -(chin-75)*0.0008
-  -def.knockdowns*0.01;
- if(def.dmgHead>175)p=Math.max(p,0.2);
-  if(def.dmgHead>215)p=Math.max(p,0.38);
- return Math.random()<clamp(p,0.001,0.45);
+ /* superseded by COMBAT OutcomeSystem (level-4 severity); kept as guard */
+ return false;
 }
-function knockdown(att,def,how){
- def.knockdowns++;def.down=2.6;
+function knockdown(att,def,how,level){
+ level=level||2;def.knockdowns++;
+ var c=COMBAT.ensure(def);c.kdLevel=level;c.unanswered=0;
+ /* EA 4 levels: 1 active (pops up), 2 alert (defensive ground),
+    3 vulnerable (GnP finish window), 4 = doKO */
+ def.down=level===1?1.15:level===2?1.9:3.4;
  var nearFence=(ARENA.kind==='cage'&&Math.sqrt(def.pos.x*def.pos.x+def.pos.z*def.pos.z)>ARENA.radius-1.1)
    ||(ARENA.kind==='ring'&&Math.max(Math.abs(def.pos.x),Math.abs(def.pos.z))>ARENA.half-0.9)
    ||(ARENA.kind==='hexRing'&&Math.sqrt(def.pos.x*def.pos.x+def.pos.z*def.pos.z)>ARENA.apothem-0.6)
   ||(ARENA.kind==='pit'&&Math.max(Math.abs(def.pos.x),Math.abs(def.pos.z))>2.5);
- if(nearFence){def.down=1.7;setTimeout(function(){if(def.down>0)announce('CAGE-WALK GET-UP!','','#9ad1ff',900);},500);}def.rocked=0;def.action=null;def.dmgHead+=6;
+ if(nearFence&&level<3){def.down*=0.75;setTimeout(function(){if(def.down>0)announce('CAGE-WALK GET-UP!','','#9ad1ff',900);},500);}
+ def.rocked=0;def.action=null;
  G.slowmo=0.55;G.camPunch=1;G.shake=Math.min(0.22,G.shake+0.14);
- announce('KNOCKDOWN!',def.cfg.name+' IS DOWN — GETTING UP ON SHAKY LEGS','#ff8a7a',1600);
+ announce('KNOCKDOWN!',def.cfg.name+(level===1?' IS DOWN — POPS BACK UP':level===2?' IS DOWN — GUARD UP ON THE CANVAS':' IS DOWN BAD — FINISH WINDOW OPEN'),'#ff8a7a',1600);
  crowdPop();thud(55,0.45,0.5);
  burst(new THREE.Vector3(def.pos.x,1.4,def.pos.z),22,2.6,2);
  if(G.pos==='clinch')breakClinch(att,true);
- if(G.mode==='mt')def.score=Math.max(0,def.score); /* MT: knockdown wins the round on cards */
+ if(G.mode==='mt')def.score=Math.max(0,def.score);
  updateDamageFace(def);
 }
 function doKO(att,def,how){
@@ -7594,9 +7894,11 @@ function applyStrike(att,def,name){
    /* spinning/tech whiffs leave you turned around: longer recovery */
    if(mv.spin||mv.tech){if(att.action)att.action.dur*=1.3;
     smallPrompt(att.idx===0?'WHIFF — TURNED AROUND':'COUNTER WINDOW');}
+   COMBAT.missCost(att,name,false); /* missed strikes cost extra */
    return;}
  }
  if(def.dodgeT>0){smallPrompt('COUNTER WINDOW');
+  COMBAT.missCost(att,name,true); /* evaded: most expensive whiff */
   def.wallBonus=Math.max(def.wallBonus,0.9);return;}
  /* head movement beats the right strike: slip straights, duck hooks/kicks,
     lean back from punches/knees, roll under hooks — defense creates offense */
@@ -7610,10 +7912,15 @@ function applyStrike(att,def,name){
    (def.headMove==='lean'&&!hooky&&!mv.spin)||
    (def.headMove==='roll'&&hooky);
   if(evaded){
-   announce(def.idx===0?'SLIPPED IT — COUNTER!':'HE SLIPPED IT!',mv.label+' WHIFFS','#9ad1ff',750);
-   def.wallBonus=Math.max(def.wallBonus,1.15);def.heat=clamp((def.heat||0)+8,0,100);
-   if(att.action)att.action.dur*=1.3; /* whiff recovery = opening */
-   whoosh();return;}
+   var hm=COMBAT.attrs(def).headMovement,acc=COMBAT.attrs(att).accuracy;
+   var grazeP=clamp(0.34+(acc-hm)/160+COMBAT.ensure(def).injury.eye*0.3+(def.stam<30?0.18:0),0.05,0.75);
+   if(Math.random()<grazeP){def._graze=true;} /* clipped on the way past */
+   else{
+    announce(def.idx===0?'SLIPPED IT — COUNTER!':'HE SLIPPED IT!',mv.label+' WHIFFS','#9ad1ff',750);
+    def.wallBonus=Math.max(def.wallBonus,1.15);def.heat=clamp((def.heat||0)+8,0,100);
+    COMBAT.missCost(att,name,true);
+    if(att.action)att.action.dur*=1.3;
+    whoosh();return;}}
  }
  var isKick=(moveCat(name)==='kick');
  if(isKick&&def.catchT>0&&G.pos==='neutral'&&name!=='legkick'){
@@ -7629,24 +7936,17 @@ function applyStrike(att,def,name){
   ||att.wallBonus>0;
  var blocked=def.blocking&&G.pos!=='ground'&&def.down<=0;
  var parried=blocked&&(def.blockT==null?9:def.blockT)<0.19; /* timed parry beats held block */
- var strMul=(0.8+att.cfg.stats.STR/220)*(att.powMul||1);
- if(att.idx===1)strMul*=DIFFS[G.diff].aiDmg;
- var dmg=mv.dmg*strMul*rand(0.85,1.2)*(counter?1.25:1)*(def.down>0?1.1:1);
- /* championship durability: pools tuned so clean shots accumulate over
-    rounds, not seconds. Ground/clinch strikes toned further. */
- dmg*=(G.pos==='ground'?0.3:G.pos==='clinch'?0.34:0.38);
- if(att.idx!==0)dmg*=0.88; /* AI a touch less lethal than player */ /* grounded bonus */
- if(att.stance!==def.stance&&mv.heavy)dmg*=1.08; /* open-side angle vs opposite stance */
- if(def.rocked>0)dmg*=1.12; /* stunned: guard down, shots land clean */
-  if(def.emote&&def.emoteT>0)dmg*=1.18; /* caught taunting */
- if(def.feintT>0&&counter)dmg*=1.1;
- if(att.charge)dmg*=1+(att.charge.mom||0)*0.55; /* charge momentum */
- if(def.sprinting||def.charge)dmg*=1.3; /* running into a counter */
- if(att.pivotT>0)dmg*=1.18; /* angle strike off the pivot */
- if(G.pos==='clinch')dmg*=0.92;
+ var heatSig=att.heat>=100&&mv.heavy&&!blocked;
+ var ev=COMBAT.evaluate(att,def,name,{counter:counter,pos:G.pos,
+  aiDmg:att.idx===1?DIFFS[G.diff].aiDmg*0.92:null,
+  noGloves:!!G.noGloves,chargeMom:att.charge?(att.charge.mom||0):0,
+  heatSig:heatSig,graze:!!def._graze,
+  contact:(0.8+COMBAT.attrs(att).accuracy/640)*clamp(1.18-Math.max(0,d-mv.range*0.55)*0.22,0.72,1.12)*rand(0.9,1.12)});
+ def._graze=false;
+ var dmg=ev.dmg;
  att.strikes++;att.combo++;att.comboT=1.6;G.stallT=0;
  att.heat=clamp((att.heat||0)+(counter?14:6),0,100);
- if(att.heat>=100&&mv.heavy&&!blocked){dmg*=1.18;att.heat=0;
+ if(heatSig){att.heat=0;
   announce('SIGNATURE — '+att.cfg.signature+'!','','#ffd23e',1100);crowdPop();}
  var headY=def.down>0?0.32:G.pos==='ground'?0.45:mv.zone==='body'?1.08:mv.zone==='leg'?0.55:1.58;
  burst(new THREE.Vector3(def.pos.x,headY,def.pos.z),mv.heavy?18:8,2.4,1.6);
@@ -7663,9 +7963,10 @@ function applyStrike(att,def,name){
   if(att.action)att.action.dur*=1.35;pushBack(att,def,0.22);
  }else if(blocked){
    /* arms absorb blocked shots; hurt arms + stunned guard let more through */
-   def.dmgArm=(def.dmgArm||0)+1.1+mv.dmg*0.18;
-   dmg*=(def.rocked>0?0.28:(def.dmgArm>55?0.16:0.08)); /* block really protects */
-   def.stam=clamp(def.stam-4,0,100);
+   var through=clamp(0.17-COMBAT.attrs(def).blocking/850
+    +COMBAT.ensure(def).injury.arm*0.14+(def.rocked>0?0.16:0),0.05,0.34);
+   dmg*=through;
+   def.stam=clamp(def.stam-3.2,0,COMBAT.cap(def));
   strikeSound(mv.zone,false,true);
   pushBack(def,att,0.16);
  }else{
@@ -7683,32 +7984,27 @@ function applyStrike(att,def,name){
    att.score+=pts;G.lastScorer=att.idx;
   }
  }
-  if(mv.zone==='head'){def.dmgHead+=dmg;if(mv.cut||Math.random()<0.1)def.cut=(def.cut||0)+dmg*0.35;
-   if((def.cut||0)>22&&Math.random()<0.5)stampWear(def.pos.x,def.pos.z,'blood',clamp(def.cut/90,0.3,1));}
- else if(mv.zone==='body'){def.dmgBody+=dmg;def.stam=clamp(def.stam-dmg*0.7,0,100);}
- else{def.dmgLeg+=dmg;}
+ ev.dmg=dmg;
+ var outcome={level:0,rocked:false};
+ if(!parried)outcome=COMBAT.register(att,def,name,ev,{blocked:blocked,pos:G.pos});
+ if(mv.zone==='head'&&(def.cut||0)>22&&Math.random()<0.5)
+  stampWear(def.pos.x,def.pos.z,'blood',clamp(def.cut/90,0.3,1));
  G.roundDmg[att.idx]+=dmg;
  updateDamageFace(def);
  att.charge=null;
- if(!blocked&&MODES[G.mode].strikes){
-  if(flashKOCheck(att,def,mv,counter)){doKO(att,def,'KNOCKOUT');return;}
-   /* TIER 2 — knockdown: drops, ref count, cage-walk get-up */
-   if(def.down<=0&&mv.heavy&&mv.zone==='head'&&def.dmgHead>105&&Math.random()<clamp((def.dmgHead-95)/170,0.04,0.32)){
-    knockdown(att,def);return;
-   }
-   if(def.down<=0&&mv.heavy&&mv.zone==='body'&&def.dmgBody>140&&Math.random()<0.12){
-    knockdown(att,def);announce('BODY SHOT — HE CRUMBLES!','LIVER SHOT','#ff8a7a',1400);return;
-   }
-   /* TIER 1 — stun/rocked: wobble, guard drop, brief vulnerability */
-   if(def.down<=0&&mv.zone==='head'&&mv.heavy&&def.rocked<=0&&
-      (def.dmgHead>82&&Math.random()<0.18||counter&&def.dmgHead>66&&Math.random()<0.16||counter&&def.dmgHead>46&&Math.random()<0.04)){
-    def.rocked=2.6;def.action=null;
-    announce(def.idx===0?'YOU ARE STUNNED!':'HE IS STUNNED!','GUARD DOWN — FINISH OR SURVIVE','#ff5a4e',1300);crowdPop();
-   }
-  if(def.dmgHead>235||def.dmgBody>265){doKO(att,def,'TKO — REF STOPPAGE');return;}
-  if(def.down>0&&mv.heavy)def.down=Math.max(def.down,1.1); /* grounded shots keep him down */
-  if(def.dmgLeg>115&&(name==='legkick'||name==='calfkick')&&Math.random()<0.18){
-   def.down=1.6;def.knockdowns++;announce('LEG GIVES OUT!','CHOPPED DOWN','#ff8a7a',1200);crowdPop();}
+ if(!blocked&&!parried&&MODES[G.mode].strikes){
+  var cc=COMBAT.ensure(def);
+  if(G.pos==='ground'||def.down>0)cc.unanswered++;else cc.unanswered=0;
+  if(outcome.level>=4){doKO(att,def,mv.zone==='body'?'TKO — BODY SHOT':'KNOCKOUT');return;}
+  if(outcome.level>=1&&def.down<=0){
+   knockdown(att,def,null,outcome.level);
+   if(mv.zone==='body')announce('BODY SHOT — HE CRUMBLES!','LIVER SHOT','#ff8a7a',1400);
+   if(mv.zone==='leg')announce('LEG GIVES OUT!','CHOPPED DOWN','#ff8a7a',1200);
+   return;}
+  if(outcome.rocked&&def.down<=0&&def.rocked<=0){
+   def.rocked=mv.zone==='body'?2.2:2.8;def.action=null;cc.rocks++;
+   announce(def.idx===0?'YOU ARE STUNNED!':'HE IS STUNNED!','GUARD DOWN — FINISH OR SURVIVE','#ff5a4e',1300);crowdPop();}
+  if(def.down>0&&mv.heavy)def.down=Math.max(def.down,cc.kdLevel>=3?1.6:1.1);
  }
  updateHUD();
 }
@@ -7785,7 +8081,8 @@ function resolveShot(att,def,name){
  var d=distF(att,def);
  if(d>2.15){if(att.idx===0)announce('SHOT FROM TOO FAR','','#cccccc',600);return;}
  if(def.dodgeT>0){announce('SHOT DODGED!','', '#9ad1ff',700);att.hurt=0.3;return;}
- var grp=(att.cfg.stats.GRP-def.cfg.stats.GRP)/100;
+ var grp=(COMBAT.attrs(att).grappling-COMBAT.attrs(def).grappling)/100
+  -COMBAT.ensure(att).injury.leg*0.12+COMBAT.ensure(def).injury.leg*0.1;
  var p=0.52+grp+((att.wtNum||170)-(def.wtNum||170))/900+(att.stam-def.stam)/320+(d<1.3?0.14:d>1.8?-0.16:0)
   +(G.pos==='clinch'?(att.idx===0?G.clinch.control:-G.clinch.control)/260:0)
   +(def.rocked>0?0.25:0)+(def.action?0.1:0);
@@ -7824,6 +8121,7 @@ function resolveThrow(att,def,name){
   var amp=name==='suplex'?2:(Math.random()<0.3+(att.cfg.stats.STR-75)/160?1:0);
   if(name==='trip'||name==='dump'||name==='sweep')amp=0;
   def.dmgBody+=amp*1.8+1.4;def.hurt=0.4;
+  COMBAT.ensure(def).stun.body+=(amp*1.8+1.4)*0.9;COMBAT.updateInjury(def);
   var variant=name==='uchimata'?'UCHI MATA':name==='lateraldrop'?'LATERAL DROP'
    :name==='firemans'?"FIREMAN'S CARRY"
    :name==='suplex'?(G.mode==='folk'||G.mode==='free'?'GERMAN SUPLEX':'BODY-LOCK SLAM')
@@ -8481,6 +8779,8 @@ function resolvePiledriver(att,def,data){
  if(Math.random()<clamp(p,0.18,0.93)){
   var dmgH=rand(15,23)*(0.85+att.cfg.stats.STR/240);
    def.dmgHead+=dmgH*0.4;def.dmgBody+=3;def.hurt=0.6;def.cut=(def.cut||0)+6;
+   COMBAT.ensure(def).stun.head+=dmgH*0.55;COMBAT.ensure(def).chin=Math.max(18,COMBAT.ensure(def).chin-9);
+   COMBAT.updateInjury(def);
    stampWear(def.pos.x,def.pos.z,(def.cut||0)>30?'blood':'sweat',0.8);
   att.tds++;G.stallT=0;
   announce(fromGuard?'PILEDRIVER LIFT — SPIKED HIM!':'PILEDRIVER — SPIKE SLAM!',
@@ -8488,7 +8788,7 @@ function resolvePiledriver(att,def,data){
   slamSound();crowdPop();G.shake=0.24;G.camPunch=1;G.slowmo=Math.max(G.slowmo,0.45);
   burst(new THREE.Vector3(def.pos.x,0.35,def.pos.z),30,3,2.2);
   updateDamageFace(def);
-  if(def.dmgHead>118||Math.random()<clamp((def.dmgHead-78)/160,0,0.4)){
+  if(def.dmgHead>150||COMBAT.ensure(def).stun.head>COMBAT.stunThreshold(def,'head')*1.5||Math.random()<clamp((def.dmgHead-95)/190,0,0.35)){
    def.koType='faceplant';doKO(att,def,'KNOCKOUT — PILEDRIVER');return;}
   if(G.pos==='clinch')G.clinchPair=null;
   enterGround(att,def,'side',null);
@@ -8731,16 +9031,14 @@ function updateFighter(f,dt,t){
  if(f.techLatchT>0){f.techLatchT-=dt;if(f.techLatchT<=0){f.techLatch=false;refreshButtons();}}
  f.blockT=(f.blockT||0)+dt;
  if(f.emoteT>0){f.emoteT-=dt;if(f.emoteT<=0)f.emote=null;}
- /* light stamina only — regen fast, body damage slows you */
- f.stam=clamp(f.stam+dt*(5+f.cfg.stats.STM/14),0,100);
- if(G.phase==='fight'&&f.rocked<=0&&f.down<=0){ /* durability recovery */
-  f.dmgHead=Math.max(0,f.dmgHead-dt*0.16);
-  f.dmgBody=Math.max(0,f.dmgBody-dt*0.11);
-  f.dmgLeg=Math.max(0,f.dmgLeg-dt*0.07);}
+ COMBAT.tick(f,dt); /* stun decay, stamina cap/regen, region recovery */
  if(f.down>0&&!f.ko){
   f.down-=dt;
-  if(f.down<=0){f.rocked=Math.max(f.rocked,2.2);f.dmgHead+=2;
-   announce(f.cfg.name+' BEATS THE COUNT!','ROCKED — ONE SHOT ENDS IT','#ffd27a',1100);f.clipOverride={name:'getting_up',t:0,dur:0.9};
+  if(f.down<=0){var lvl=COMBAT.ensure(f).kdLevel||2;
+   f.rocked=Math.max(f.rocked,lvl===1?0.9:lvl===2?2.0:3.2);
+   announce(f.cfg.name+' BEATS THE COUNT!',lvl>=3?'ON SHAKY LEGS — CHIN COMPROMISED':'BACK TO HIS FEET','#ffd27a',1100);
+   f.clipOverride={name:'getting_up',t:0,dur:0.9};
+   COMBAT.ensure(f).unanswered=0;
    standReset(null,1.2);}
  }
  if(f.action){
@@ -8755,9 +9053,10 @@ function updateFighter(f,dt,t){
  if(f.buffer&&G.phase==='fight')execBuffered(f);
  /* movement with momentum; body/leg damage slows */
  if(G.phase==='fight'&&G.pos==='neutral'&&f.down<=0&&!f.ko){
-  var slow=clamp(1-f.dmgLeg/260-f.dmgBody/420,0.55,1)*(f.rocked>0?0.62:1)*(f.stam<18?0.8:1);
+  var slow=clamp(1-COMBAT.ensure(f).injury.leg*0.42-f.dmgBody/520,0.5,1)*(f.rocked>0?0.62:1)*(f.stam<18?0.78:f.stam<38?0.9:1);
   var speed=(f.idx===0?2.72:2.45*DIFFS[G.diff].aiAggro)*slow*(0.85+f.cfg.stats.SPD/320)*(f.spdMul||1);
-  if(f.sprinting){speed*=1.58;f.stam=clamp(f.stam-dt*8.5,0,100);
+  if(f.sprinting){speed*=1.58;f.stam=clamp(f.stam-dt*8.5,0,COMBAT.cap(f));
+   if(f.stam<20)COMBAT.ensure(f).fatigue=clamp(COMBAT.ensure(f).fatigue+dt*0.55,0,46);
    var foeS=foe(f),tdx=foeS.pos.x-f.pos.x,tdz=foeS.pos.z-f.pos.z,tl=Math.sqrt(tdx*tdx+tdz*tdz)||1;
    var toward=(f.moveVec.x*tdx+f.moveVec.z*tdz)/tl;
    f.momentum=clamp((f.momentum||0)+dt*(toward>0.45?0.85:-1.6),0,1);
@@ -8902,15 +9201,16 @@ function updateMeter(){
 }
 function endPeriod(){
  var m=MODES[G.mode];bell();scoreRound();
- /* corner recovery: head clears a little, body/legs recover more */
- F.forEach(function(f){f.dmgHead*=0.84;f.dmgBody*=0.78;f.dmgLeg*=0.8;f.dmgArm=(f.dmgArm||0)*0.7;});
+ /* corner: reserve stamina draw (up to 50% of pool) + cut/region work;
+    legs essentially do not recover between rounds */
+ F.forEach(function(f){COMBAT.corner(f);});
  if(G.period>=effPeriods()){
   var w=decisionWinner();
   endFight(w,G.mode==='bjj'?'DECISION — POINTS':rulesetOf().wholeFight?'DECISION — WHOLE FIGHT':'DECISION');
   return;
  }
   G.period++;G.clock=periodTime(G.mode,G.period);G.roundDmg=[0,0];
-  F.forEach(function(f){f.stam=clamp(f.stam+35,0,100);f.rocked=0;f.action=null;f.sprinting=false;f.charge=null;});
+  F.forEach(function(f){f.rocked=0;f.action=null;f.sprinting=false;f.charge=null;});
   /* doctor cut check between rounds */
   var cutF=F.length===2?((F[0].cut||0)>(F[1].cut||0)?F[0]:F[1]):null;
   if(cutF&&(cutF.cut||0)>92){
@@ -9851,7 +10151,9 @@ function nextChallenger(){
  F[1]=makeFighterState(list[ni],1,2.6,0,1);
  F[0].target=1;F[1].target=0;
  /* damage carries; gauntlet small heal, pit king none */
- if(G.creative==='gauntlet'){pl.dmgHead*=0.72;pl.dmgBody*=0.7;pl.dmgLeg*=0.7;pl.dmgArm=(pl.dmgArm||0)*0.7;updateDamageFace(pl);}
+ if(G.creative==='gauntlet'){pl.dmgHead*=0.72;pl.dmgBody*=0.7;pl.dmgLeg*=0.7;pl.dmgArm=(pl.dmgArm||0)*0.7;
+  var pc=COMBAT.ensure(pl);pc.chin=Math.min(pc.chinMax,pc.chin+14);pc.fatigue*=0.6;pc.stun={head:0,body:0,leg:0,arm:0};
+  COMBAT.updateInjury(pl);updateDamageFace(pl);}
  pl.stam=100;pl.rocked=0;pl.down=0;pl.action=null;pl.pos.set(-2.2,0,0);
  G.pos='neutral';G.top=G.bottom=null;G.clinchPair=null;G.clock=120;G.period=1;
  G.phase='intro';G.introT=2.2;
@@ -10844,6 +11146,7 @@ window.__CL={
  },
  skipIntro:function(){G.introT=0;G.phase='fight';},
  announce:announce,applyStrike:applyStrike,effPeriods:effPeriods,periodTime:periodTime,
+ combat:COMBAT,combatSim:function(n,seed){return COMBAT.simulate(n||500,seed);},
  updateFighter:updateFighter,keys:keys,speak:speak,
  action:function(i,btn){pressButton(F[i],btn);},
  resolve:function(i){if(F[i].action){F[i].action.hitDone=true;resolveActionHit(F[i]);F[i].action=null;}return this.state();},
@@ -10908,6 +11211,9 @@ window.__CL={
     rocked:f.rocked>0,down:f.down>0,ko:f.ko,eliminated:!!f.eliminated,yellow:f.yellow||0,action:f.action?f.action.name:null,idle:f.cfg.idleType||null,
     stance:f.stance,corner:f.corner||null,emote:f.emote||null,sprinting:!!f.sprinting,momentum:+(f.momentum||0).toFixed(2),
     headMove:f.headT>0?f.headMove:null,buffered:!!f.buffer,cut:Math.round(f.cut||0),stam:Math.round(f.stam),
+    stamCap:Math.round(COMBAT.cap(f)),reserve:Math.round(COMBAT.ensure(f).reserve),
+    chin:Math.round(COMBAT.ensure(f).chin),kdLevel:COMBAT.ensure(f).kdLevel||0,
+    stunHead:+COMBAT.ensure(f).stun.head.toFixed(1),injury:COMBAT.ensure(f).injury,
     x:+f.pos.x.toFixed(2),z:+f.pos.z.toFixed(2),wallY:+(f.wallY||0).toFixed(2)};}),
    clinch:{type:G.clinch.type,control:Math.round(G.clinch.control)},
    sub:{type:G.sub.type,prog:Math.round(G.sub.prog)}};
