@@ -5643,6 +5643,84 @@ function makeTree(x,z,scale,rnd){
   blob.castShadow=true;tree.add(blob);}
  arenaGroup.add(tree);return tree;
 }
+
+/* AI/procedural prop detail layer (Meshy/Tripo unavailable to builder;
+   Blender GLB pack in assets-props mirrors these). Shared geo/mat, no
+   fighter changes. */
+var _propShared=null;
+function enhanceArenaProps(kind){
+ if(!_propShared)_propShared={
+  steel:mat(0xb8bcc4,0.32,0.85),dark:mat(0x1a1c20,0.6,0.4),
+  chrome:mat(0xdfe6ee,0.16,0.92),gold:mat(0xc8a44a,0.34,0.85),
+  plate:new THREE.MeshStandardMaterial({color:0xe8ecf2,roughness:0.5}),
+  spokeGeo:new THREE.BoxGeometry(0.03,0.52,0.075),
+  boltGeo:new THREE.CylinderGeometry(0.028,0.028,0.05,8)};
+ var S=_propShared,added=0;
+ function add(parent,m){parent.add(m);added++;return m;}
+ if(kind==='cage'){ /* post base plates, bolts, panel frame bars */
+  for(var i=0;i<8;i++){var a=i/8*Math.PI*2+Math.PI/8,px=Math.cos(a)*5.05,pz=Math.sin(a)*5.05;
+   add(arenaGroup,cyl(0.23,0.25,0.07,S.steel,px,0.035,pz,14));
+   for(var b=0;b<4;b++){var bolt=new THREE.Mesh(S.boltGeo,S.gold);
+    bolt.position.set(px+Math.cos(b*Math.PI/2)*0.16,0.09,pz+Math.sin(b*Math.PI/2)*0.16);add(arenaGroup,bolt);}}
+  ARENA.fencePanels.forEach(function(panel){
+   [1.12,-1.12].forEach(function(dy){var bar=box(3.86,0.045,0.045,S.dark,0,dy,0.02);add(panel,bar);});});
+ }
+ if(kind==='ring'||kind==='whiteRing'||kind==='hexRing'||kind==='hexLucha'){
+  /* corner steps + rope tape wraps */
+  var st=kind.indexOf('hex')===0?5.6:4.55;
+  [[-st,-st],[st,-st]].forEach(function(sp){
+   for(var s2=0;s2<3;s2++)add(arenaGroup,box(0.9-s2*0.18,0.16,0.42,S.dark,sp[0],0.08+s2*0.17,sp[1]+(s2-1)*0.3));});
+  ARENA.ropes.forEach(function(rope){
+   if(!rope.geometry||!rope.geometry.parameters)return;});
+ }
+ (ARENA.envCars||[]).forEach(function(car){
+  /* grille, plate, exhaust, antenna, headrests, wheel spokes */
+  add(car,box(1.08,0.2,0.05,S.dark,0,0.5,2.64));
+  for(var g=0;g<5;g++)add(car,box(0.07,0.16,0.02,S.chrome,-0.4+g*0.2,0.5,2.67));
+  add(car,box(0.46,0.15,0.03,S.plate,0,0.3,2.66));
+  var ex=cyl(0.05,0.05,0.24,S.chrome,0.58,0.24,-2.36,10);ex.rotation.x=Math.PI/2;add(car,ex);
+  var ant=cyl(0.008,0.012,0.55,S.dark,-0.72,1.55,-1.05,6);ant.rotation.z=0.12;add(car,ant);
+  [-0.36,0.36].forEach(function(hx){add(car,box(0.3,0.34,0.12,S.dark,hx,1.08,-0.72));});
+  [[-0.9,1.45],[0.9,1.45],[-0.9,-1.45],[0.9,-1.45]].forEach(function(wp){
+   for(var sp2=0;sp2<3;sp2++){var spoke=new THREE.Mesh(S.spokeGeo,S.chrome);
+    spoke.position.set(wp[0],0.34,wp[1]);spoke.rotation.x=sp2*Math.PI/3;add(car,spoke);}});
+ });
+ (ARENA.envProps||[]).forEach(function(pr){
+  var ek=pr.userData.env&&pr.userData.env.kind;
+  if(ek==='ac'){ /* fan blades + grille rings + side vents (world-space prop) */
+   var grp=new THREE.Group();grp.position.copy(pr.position);arenaGroup.add(grp);
+   for(var bl=0;bl<5;bl++){var blade=box(0.15,0.03,0.82,S.dark,0,1.24,0);
+    blade.rotation.y=bl*Math.PI*2/5;blade.rotation.z=0.35;add(grp,blade);}
+   [0.2,0.38,0.53].forEach(function(rr){var ring=new THREE.Mesh(
+     new THREE.TorusGeometry(rr,0.012,6,28),S.steel);
+    ring.rotation.x=Math.PI/2;ring.position.y=1.28;add(grp,ring);});
+   for(var v=0;v<5;v++)add(grp,box(1.45,0.045,0.03,S.dark,0,0.32+v*0.15,0.77));
+  }
+  if(ek==='storefront'){ /* door, handle, posters, neon tube */
+   add(pr,box(1.05,2.25,0.09,S.dark,-2.6,1.13,2.3));
+   add(pr,box(0.05,0.5,0.06,S.chrome,-2.18,1.1,2.37));
+   [0.4,1.9].forEach(function(px2,pi){add(pr,box(0.85,1.2,0.04,
+     mat(pi?0xf5c542:0x9ad1ff,0.85),px2,1.55,2.3));});
+   var neon=cyl(0.025,0.025,5.6,new THREE.MeshBasicMaterial({color:0xffd27a}),0,3.62,2.34,8);
+   neon.rotation.z=Math.PI/2;add(pr,neon);
+  }
+ });
+ if(kind==='parkingLot'){ /* bollards + cart-corral rails */
+  for(var bo=-12;bo<=12;bo+=4)add(arenaGroup,cyl(0.09,0.09,0.85,mat(0xf5c542,0.6),bo,0.42,-10.6,10));
+  [[-8.6,6.9],[8.8,-6.2]].forEach(function(cp){
+   [-0.9,0.9].forEach(function(off){add(arenaGroup,cyl(0.035,0.035,0.95,S.steel,cp[0]+off,0.47,cp[1],8));});
+   var rail=cyl(0.035,0.035,1.85,S.steel,cp[0],0.92,cp[1],8);rail.rotation.z=Math.PI/2;add(arenaGroup,rail);});
+ }
+ if(kind==='rooftop'){ /* vent stacks + conduit runs */
+  [[-4.2,6.4],[3.8,-6.5],[-6.6,-1.8]].forEach(function(vp){
+   add(arenaGroup,cyl(0.17,0.2,0.85,S.steel,vp[0],0.42,vp[1],12));
+   var cap=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.24,12),S.dark);
+   cap.position.set(vp[0],0.97,vp[1]);add(arenaGroup,cap);});
+  var conduit=cyl(0.04,0.04,11,S.dark,0,0.07,-6.9,8);conduit.rotation.z=Math.PI/2;add(arenaGroup,conduit);
+ }
+ ARENA.propDetailCount=added;return added;
+}
+
 function buildArena(kind){
  if(arenaGroup)scene.remove(arenaGroup);
  arenaGroup=new THREE.Group();ARENA.venueKind=kind;
@@ -6221,6 +6299,7 @@ function buildArena(kind){
   buildCast(kind);
   if(kind!=='backyard'&&kind!=='outside')buildCrowd(kind); /* rooftop/street/parkingLot: close street crowd */
   else if(crowdGroup){scene.remove(crowdGroup);crowdGroup=null;}
+  enhanceArenaProps(kind);
   scene.add(arenaGroup);
 }
 
