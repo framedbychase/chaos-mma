@@ -6183,8 +6183,45 @@ function downPose(f,t,ko){
 }
 function actionPose(f,p,t){
  var a=f.action;if(!a)return p;
- var ph=clamp(a.t/a.dur,0,1),ext=Math.sin(Math.PI*Math.min(1,ph*1.12)); /* extend then retract */
- var wind=ph<0.22?ph/0.22:0;
+ var ph=clamp(a.t/a.dur,0,1);
+ /* ---- Animation timing (Cascadeur principles, hand-authored layer) ----
+    Old curve was one symmetric sine for every move: peak extension at
+    ph~0.45 no matter when contact registered (hitAt 0.42-0.62), no
+    anticipation, recovery = startup played backwards. That is the
+    stiffness. Now every move is shaped in four beats anchored to its
+    own hitAt so the limb is at FULL extension the frame contact lands:
+      COIL    brief anticipation opposite the strike (ext<0: hips/chest
+              wind away, chamber deepens) — small on the jab (no
+              telegraph), bigger on heavy shots. Fits inside the
+              existing startup, so input feel does not get slower.
+      STRIKE  ease-out snap from coil to full extension at hitAt.
+      FOLLOW  heavy shots overshoot ~5% past extension just after
+              contact (weight goes THROUGH the target), brief hold.
+      RECOVER ease-out retract: hangs a beat, snaps back, settles
+              into guard with zero velocity (no snap-back). */
+ var mvA=(typeof MOVES!=='undefined'&&MOVES[a.name])||null;
+ var hit=clamp(a.hitAt||(mvA&&mvA.hitAt)||0.5,0.25,0.75);
+ var heavyA=!!(mvA&&mvA.heavy);
+ var coilAmp=!mvA||!mvA.dmg?0.1:(heavyA?0.2:0.13);
+ if(a.name==='jab'||a.name==='bodyjab')coilAmp=0.06;
+ if(a.name==='pelekick'||a.name==='questionmark')coilAmp=0.05; /* own chamber/flip timing */
+ var coilEnd=hit*0.38,ext,wind=0,rec=0,follow=0;
+ if(ph<coilEnd){var cu=ph/coilEnd;wind=Math.sin(cu*Math.PI*0.5);ext=-coilAmp*wind;}
+ else if(ph<hit){var cs=(ph-coilEnd)/(hit-coilEnd);wind=1-cs;
+  ext=-coilAmp+(1+coilAmp)*(1-Math.pow(1-cs,1.6));}
+ else{var holdA=heavyA?0.07:0.04;
+  if(ph<hit+holdA){follow=Math.sin((ph-hit)/holdA*Math.PI);
+   ext=1+(heavyA?0.055:0.025)*follow;}
+  else{rec=clamp((ph-hit-holdA)/(1-hit-holdA),0,1);
+   /* snap the limb back fast, then settle into guard (ease-out) */
+   ext=Math.pow(1-rec,2);follow=Math.sin(rec*Math.PI)*(1-rec);}}
+ /* spins: turn accelerates INTO contact (~80% of the rotation done by
+    hitAt, heel/fist arrives with the turn), last 20% is the step-through
+    recovery — not a metronome easeInOut over the whole move. */
+ var spinYaw=function(fracAtHit){
+  var prog=ph<hit?fracAtHit*Math.pow(ph/hit,1.7)
+   :fracAtHit+(1-fracAtHit)*(1-Math.pow(1-(ph-hit)/(1-hit),2));
+  return -Math.PI*2*prog;};
  switch(a.name){
   case 'jab':p.shoulderL=[-1.5*ext-0.3,0,0.12];p.elbowL=[-2.05*(1-ext)-0.05,0,0];
    p.chest=[0.1,-0.42*ext,0];p.spine=[0.14,-0.2*ext,0];p.rootY-=0.03*ext;break;
@@ -6226,10 +6263,10 @@ function actionPose(f,p,t){
    p.hips=[0.3*ext,0,0];p.spine=[0.38*ext,0,0];p.rootY+=0.09*ext;
    p.shoulderL=[-1.6,0,0.25];p.elbowL=[-0.9,0,0];p.shoulderR=[-1.6,0,-0.25];p.elbowR=[-0.9,0,0];break;
   case 'shot':case 'single':{var drop=Math.sin(Math.PI*Math.min(1,ph*1.05));
-   p.rootY=-0.52*drop-0.08;p.rootPitch=0.62*drop;p.hips=[0.7*drop,0,0];p.spine=[0.5*drop,0,0];p.head=[-0.35*drop,0,0];
+   p.rootY=-0.38*drop-0.06;p.rootPitch=0.42*drop;p.hips=[0.55*drop,0,0];p.spine=[0.38*drop,0,0];p.head=[-0.2*drop,0,0];
    p.shoulderL=[-1.35*drop-0.4,0,0.55];p.elbowL=[-0.35,0,0];
    p.shoulderR=[-1.35*drop-0.4,0,-0.55];p.elbowR=[-0.35,0,0];
-   p.hipL=[-1.25*drop,0,0.18];p.kneeL=[1.5*drop+0.4,0,0];
+   p.hipL=[-1.05*drop,0,0.18];p.kneeL=[1.25*drop+0.35,0,0];
    p.hipR=[0.75*drop,0,-0.18];p.kneeR=[0.45,0,0];break;}
   case 'sprawl':p.rootY=-0.34*ext;p.rootPitch=0.5*ext;p.hips=[0.65*ext,0,0];p.spine=[0.45*ext,0,0];
    p.hipL=[0.95*ext,0,0.4];p.kneeL=[0.25,0,0];p.hipR=[0.95*ext,0,-0.4];p.kneeR=[0.25,0,0];
@@ -6300,36 +6337,36 @@ function actionPose(f,p,t){
    p.spine=[0.35,0,0];p.shoulderL=[-1.7,0,0.3];p.elbowL=[-0.9,0,0];p.shoulderR=[-1.7,0,-0.3];p.elbowR=[-0.9,0,0];break;}
   /* --- strike expansion poses. spinYaw = full 360 root rotation,
      eased; contact lands as the weapon comes around. --- */
-  case 'spinbackfist':{var sy1=-Math.PI*2*(ph<0.5?2*ph*ph:1-Math.pow(-2*ph+2,2)/2);
+  case 'spinbackfist':{var sy1=spinYaw(0.72);
    p.rootYaw=sy1;p.rootY-=0.04*ext;
    p.shoulderR=[-0.35,-1.15*ext,-1.4*ext];p.elbowR=[-0.12,0,0];
    p.shoulderL=[-0.7,0,0.85*ext];p.elbowL=[-1.9,0,0];
    p.chest=[0.12,-0.5*ext,0];p.head=[0.08,0.4*ext,0];break;}
-  case 'spinelbow':{var sy2=-Math.PI*2*(ph<0.5?2*ph*ph:1-Math.pow(-2*ph+2,2)/2);
+  case 'spinelbow':{var sy2=spinYaw(0.68);
    p.rootYaw=sy2;p.rootY-=0.05*ext;
    p.shoulderR=[-1.25*ext-0.25,-0.85*ext,-0.95*ext];p.elbowR=[-2.45,0,0];
    p.shoulderL=[-0.6,0,0.9*ext];p.elbowL=[-1.8,0,0];
    p.chest=[0.16,-0.55*ext,0];p.spine=[0.18,-0.3*ext,0];break;}
-  case 'spinbackkick':{var sy3=-Math.PI*2*(ph<0.5?2*ph*ph:1-Math.pow(-2*ph+2,2)/2);
+  case 'spinbackkick':{var sy3=spinYaw(0.52);
    p.rootYaw=sy3;p.rootY-=0.03*ext;
    /* heel drives straight back as the spin comes around */
    p.hipR=[1.0*ext-0.25*wind,0,-0.12];p.kneeR=[1.5*(1-ext)+0.08,0,0];p.ankleR=[0.55,0,0];
    p.hipL=[-0.45,0,0.14];p.kneeL=[0.65,0,0];
    p.spine=[0.42*ext,0.3*ext,0];p.chest=[0.3*ext,0.4*ext,0];p.head=[0.3,0.5*ext,0];
    p.shoulderL=[-0.4,0,1.05*ext];p.shoulderR=[-0.9*ext-0.3,0,-0.5];p.elbowR=[-1.2,0,0];break;}
-  case 'wheelkick':{var sy4=-Math.PI*2*(ph<0.5?2*ph*ph:1-Math.pow(-2*ph+2,2)/2);
+  case 'wheelkick':{var sy4=spinYaw(0.78);
    var air4w=Math.sin(Math.PI*ph);p.rootYaw=sy4;p.rootY+=0.14*air4w;p.rootRoll=0.38*ext;
    p.hipR=[-0.25*ext,0,-1.5*ext];p.kneeR=[0.1,0,0];p.ankleR=[0.5,0,0];
    p.hipL=[-0.3,0,0.12];p.kneeL=[0.55,0,0];
    p.spine=[0.2*ext,0.35*ext,0.2*ext];p.chest=[0.12,0.45*ext,0.15*ext];
    p.shoulderL=[-0.4,0,1.1*ext];p.shoulderR=[-0.4,0,-1.0*ext];break;}
-  case 'jumpingbackkick':{var sy5=-Math.PI*2*(ph<0.5?2*ph*ph:1-Math.pow(-2*ph+2,2)/2);
+  case 'jumpingbackkick':{var sy5=spinYaw(0.52);
    var air5j=Math.sin(Math.PI*ph);p.rootYaw=sy5;p.rootY+=0.44*air5j;
    p.hipR=[1.05*ext,0,-0.1];p.kneeR=[1.6*(1-ext)+0.08,0,0];p.ankleR=[0.55,0,0];
    p.hipL=[-1.15*air5j,0,0.18];p.kneeL=[1.9,0,0];
    p.spine=[0.45*ext,0.3*ext,0];p.chest=[0.32*ext,0.4*ext,0];
    p.shoulderL=[-0.5,0,1.15*air5j];p.shoulderR=[-0.5,0,-1.15*air5j];break;}
-  case 'tornadokick':{var sy6=-Math.PI*2*(ph<0.5?2*ph*ph:1-Math.pow(-2*ph+2,2)/2);
+  case 'tornadokick':{var sy6=spinYaw(0.75);
    var air6t=Math.sin(Math.PI*ph);p.rootYaw=sy6;p.rootY+=0.4*air6t;
    p.hipR=[-1.4*ext,0,-0.55*ext];p.kneeR=[1.5*(1-ext)+0.1,0,0];p.ankleR=[0.5,0,0];
    p.hipL=[-0.9*air6t,0,0.2];p.kneeL=[1.7,0,0];
@@ -6337,12 +6374,12 @@ function actionPose(f,p,t){
    p.shoulderL=[-0.5,0,1.1*air6t];p.shoulderR=[-0.3,0,-1.0*ext-0.3];p.elbowR=[-1.2,0,0];break;}
   case 'questionmark':{ /* teep chamber sells the fake, shin whips over */
    var ch7=ph<0.42?ph/0.42:1;
-   var wh7=ph<0.42?0:Math.sin(Math.PI*Math.min(1,(ph-0.42)/0.58*1.12));
-   p.hipR=[-1.85*ch7+0.3*wh7,-0.3*wh7,-1.0*wh7];
-   p.kneeR=[1.95*ch7*(1-wh7)+0.1,0,0];p.ankleR=[0.45,0,0];
+   var wh7=ph<0.42?0:(ph<hit?1-Math.pow(1-(ph-0.42)/(hit-0.42),2.2):1-Math.pow((ph-hit)/(1-hit),1.6)); /* whip peaks ON contact */
+   p.hipR=[-2.15*ch7+0.1*wh7,-0.2*wh7,-0.55*wh7]; /* thigh diagonal up: shin over the guard */
+   p.kneeR=[1.95*ch7*(1-wh7)+0.04,0,0];p.ankleR=[0.45,0,0];
    p.hipL=[-0.35,0,0.12];p.kneeL=[0.5,0,0];
    p.hips=[0.05,-0.75*wh7,0.22*wh7];p.chest=[0.08,0.55*wh7,0.12*wh7];
-   p.spine=[0.1,-0.25*ch7+0.3*wh7,0];p.rootY+=0.05*wh7-0.03*ch7;
+   p.spine=[0.1,-0.25*ch7+0.3*wh7,0];p.rootY+=0.09*wh7-0.03*ch7;p.rootRoll=-0.22*wh7;
    p.shoulderL=[-1.05,0,0.4];p.elbowL=[-1.5,0,0];
    p.shoulderR=[-0.3,0,-1.0*wh7-0.3];p.elbowR=[-1.2,0,0];break;}
   case 'pelekick':{ /* AJ overhead backflip kick: full backward flip,
@@ -6507,7 +6544,50 @@ function actionPose(f,p,t){
    p.shoulderR=[-1.7*ext,0,-0.45];p.elbowR=[-0.6,0,0];
    p.spine=[0.3*airT,0.35*ext,0];break;}
  }
+ /* ---- secondary motion / weight transfer (additive, orthodox space;
+    mirrorStance flips it for southpaw) ---- */
+ if(mvA&&mvA.dmg){
+  var catA=moveCat(a.name),driveA=Math.max(0,ext);
+  p.rootY=(p.rootY||0)-0.035*wind+0.018*follow; /* sink into coil, drive up through contact */
+  if(p.head&&p.chest){ /* eyes stay on target while shoulders turn under */
+   p.head[1]-=p.chest[1]*0.18*driveA;p.head[0]+=0.06*driveA;}
+  if(catA==='punch'||catA==='elbow'){
+   if(p.hips&&p.chest)p.hips[1]+=p.chest[1]*0.35*ext; /* hips lead the punch */
+   p.rootRoll=(p.rootRoll||0)+(p.chest?p.chest[1]:0)*0.12; /* weight over lead side */
+  }else if(catA==='kick'||catA==='knee'){
+   if(p.hipL)p.hipL[1]+=0.55*ext; /* support foot pivots on the ball */
+   if(p.ankleL)p.ankleL[0]-=0.35*driveA; /* support heel lifts */
+   if(p.chest)p.chest[2]-=0.14*ext; /* counterbalance lean away */
+   p.rootRoll=(p.rootRoll||0)-0.1*ext;
+  }else if(catA==='ground'){
+   p.rootY-=0.05*follow; /* weight drops through the GnP shot */
+   if(p.chest)p.chest[0]+=0.16*follow;
+  }
+ }
+ if(a.name==='shot'||a.name==='single'){
+  p.rootY=(p.rootY||0)-0.04*wind; /* extra level-change dip before penetration */
+  if(p.head)p.head[0]-=0.12*ext; /* head up, eyes on target through the shot */
+ }
  return p;
+}
+/* Per-joint blend rates: striking limb tracks the pose almost 1:1 (snap),
+   hips/spine drive, chest follows, head and the non-striking side lag a
+   few frames and settle — sequencing instead of every joint moving as
+   one rigid block. Idle keeps the old uniform rate. */
+function animJointRate(f,j,base){
+ if(!f.action)return base;
+ var n=f.action.name;
+ var lead=/^(jab|bodyjab|lead|teep|frontkick|switchkick|gnpleft|gnpelbowleft|bottomelbow|upkick|scissor|hipbump)/.test(n);
+ var side=lead?'L':'R';
+ var recov=f.action.t/f.action.dur>=(f.action.hitAt||0.5);
+ if(j==='hips')return 46;
+ if(j==='spine')return 40;
+ if(j==='chest')return 35;
+ if(j==='head')return recov?21:25;
+ if(j==='shoulder'+side||j==='hip'+side)return recov?34:54;
+ if(j==='elbow'+side||j==='knee'+side)return recov?32:50;
+ if(j==='wrist'+side||j==='ankle'+side)return 42;
+ return 27; /* non-striking side: counterbalance lag */
 }
 var JOINTS=['hips','spine','chest','head','shoulderL','elbowL','wristL','shoulderR','elbowR','wristR','hipL','kneeL','ankleL','hipR','kneeR','ankleR'];
 function mirrorStance(f,p){ /* southpaw: lead/rear swap by mirroring the pose */
@@ -6579,11 +6659,13 @@ function applyPose(f,dt,t){
  p=mirrorStance(f,actionPose(f,p,t));
  var k=1-Math.exp(-dt*(f.action?32:19));
  JOINTS.forEach(function(j){var o=f.rig.joints[j],target=p[j]||[0,0,0];
-  o.rotation.x=lerp(o.rotation.x,target[0],k);
-  o.rotation.y=lerp(o.rotation.y,target[1],k);
-  o.rotation.z=lerp(o.rotation.z,target[2],k);});
+  var kj=1-Math.exp(-dt*animJointRate(f,j,19));
+  o.rotation.x=lerp(o.rotation.x,target[0],kj);
+  o.rotation.y=lerp(o.rotation.y,target[1],kj);
+  o.rotation.z=lerp(o.rotation.z,target[2],kj);});
  var wallY=f.wallY||0;
- f.rig.root.position.y=lerp(f.rig.root.position.y,(p.rootY||0)+wallY,k);
+ f.rig.root.position.y=lerp(f.rig.root.position.y,(p.rootY||0)+wallY,
+  1-Math.exp(-dt*(f.action?40:19)));
  /* full flips (Pele) snap pitch: lerping -2PI back to 0 would reverse-flip */
  if(f.action&&Math.abs(p.rootPitch||0)>1.25)f.rig.root.rotation.x=p.rootPitch;
  else f.rig.root.rotation.x=lerp(f.rig.root.rotation.x,
@@ -9256,9 +9338,11 @@ function applyPoseGLB(f,dt,t){
  var k=1-Math.exp(-dt*(f.action?34:20));
  JOINTS.forEach(function(j){
   var target=p[j]||[0,0,0],cur=sp[j]||(sp[j]=target.slice());
-  for(var i=0;i<3;i++)cur[i]=lerp(cur[i],target[i],k);
+  var kj=1-Math.exp(-dt*animJointRate(f,j,20));
+  for(var i=0;i<3;i++)cur[i]=lerp(cur[i],target[i],kj);
  });
- sp.rootY=lerp(sp.rootY==null?(p.rootY||0):sp.rootY,p.rootY||0,k);
+ sp.rootY=lerp(sp.rootY==null?(p.rootY||0):sp.rootY,p.rootY||0,
+  1-Math.exp(-dt*(f.action?40:20)));
  /* spinning/flipping strikes: snap yaw/pitch during the action so a full
     360 reads as rotation, then normalize so recovery doesn't spin back */
  if(f.action&&(p.rootYaw||Math.abs(p.rootPitch||0)>1.25)){
@@ -10079,7 +10163,9 @@ var CLIP_FOR={jab:'lead_jab',cross:'cross_punch',hook:'hook',leadhook:'hook',rea
  elbow:'elbow_punching',roundkick:'mma_kick',legkick:'mma_kick',knee:'illegal_knee',
  flyingknee:'illegal_knee',shot:'double_leg_attacker',single:'double_leg_attacker',
  throw:'shoulder_throw_aggressor',suplex:'shoulder_throw_aggressor',bodyjab:'punching',
- bodycross:'punching',leadupper:'punching',rearupper:'punching',overhand:'hook'};
+ bodycross:'punching',leadupper:'punching',rearupper:'punching',overhand:'hook',
+ upelbow:'elbow_punching',kneehead:'illegal_knee',bodyroundkick:'mma_kick',
+ shoulderstrike:'punching'};
 function sampleClip(f,dt,tNow){
  var clips=window.__ANIM_CLIPS;if(!clips||!f.rig.isGLB)return false;
  var clip=null,t=0,blend=0;
@@ -10096,13 +10182,33 @@ function sampleClip(f,dt,tNow){
   if(clip){var WIN={cross_punch:[0.55,1.5],hook:[0,1.05],lead_jab:[0,0.9],mma_kick:[0,1.15],
     illegal_knee:[0.2,1.55],elbow_punching:[0.2,1.35],shoulder_throw_aggressor:[2.0,4.4],
     double_leg_attacker:[0.3,2.2],punching:[0,1.03]};
+   /* PEAK = clip time of max limb extension (FK-measured, anims README).
+      Time-warp the clip piecewise so its peak lands exactly on the
+      move's hitAt: linear playback put the cross peak at ph 0.65 while
+      contact registered at 0.48 — damage before the fist arrived. */
+   var PEAK={lead_jab:0.4,cross_punch:1.17,hook:0.47,mma_kick:0.67,
+    illegal_knee:0.9,elbow_punching:0.83,double_leg_attacker:1.05,
+    shoulder_throw_aggressor:3.3,punching:0.45};
    var w=WIN[CLIP_FOR[f.action.name]]||[0,clip.duration||1];
-   t=w[0]+(f.action.t/f.action.dur)*(w[1]-w[0]);
-   blend=Math.sin(Math.PI*clamp(f.action.t/f.action.dur,0,1));}
+   var phA=clamp(f.action.t/f.action.dur,0,1);
+   var hitA=clamp(f.action.hitAt||0.5,0.2,0.8);
+   var peakT=PEAK[CLIP_FOR[f.action.name]];
+   if(peakT!=null&&peakT>w[0]&&peakT<w[1])
+    t=phA<hitA?w[0]+(peakT-w[0])*(phA/hitA)
+     :peakT+(w[1]-peakT)*((phA-hitA)/(1-hitA));
+   else t=w[0]+phA*(w[1]-w[0]);
+   /* blend envelope: ramp in during startup, full mocap through
+      contact + follow-through, fade across recovery (was a symmetric
+      sine: mocap weakest exactly at startup/contact edges) */
+   blend=phA<hitA?Math.min(1,phA/(hitA*0.55))
+    :phA<hitA+0.12?1:Math.max(0.12,1-(phA-hitA-0.12)/Math.max(0.01,1-hitA-0.12)*0.88);
+   blend*=0.94;}
  }else if(G.pos==='neutral'&&clips.fighting_idle&&MODES[G.mode].strikes){
   clip=clips.fighting_idle;t=((tNow||0)*0.55+f.phase)%clip.duration;blend=0.32;
  }
- if(!clip||!clip.tracks)return false;
+ if(!clip||!clip.tracks){f._clipBlend=0;return false;}
+ f._clipBlend=lerp(f._clipBlend||0,blend,1-Math.exp(-(dt||0.016)*26));
+ blend=f._clipBlend;
  Object.keys(clip.tracks).forEach(function(boneName){
   var bone=f.rig.bones[boneName];if(!bone)return;
   var keys=clip.tracks[boneName];if(!keys||!keys.length)return;
